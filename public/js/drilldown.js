@@ -9,6 +9,7 @@
  * Tabel dengan filter (mis. resources/views/rekapsampah/_tabel.blade.php):
  * - Host  : <div data-filter-host="url">; select di form[data-filter] memuat ulang host
  *           isi awal kosong atau hanya [data-placeholder] (skeleton) = dimuat saat halaman siap
+ *           [data-lazy] = tidak dimuat saat halaman siap; picu event 'host:load' (mis. saat modal dibuka)
  * - Cari  : input[type=search] di form[data-filter] memuat ulang host otomatis (debounce), fokus tetap di input
  * - Link  : <a href> di dalam [data-filter-links] (sort, pagination) dimuat ulang di host
  * - Klaster: [data-klaster="hijau|kuning|merah"] memilih klaster di select name="klaster"
@@ -179,8 +180,14 @@
         e.preventDefault();
     });
 
+    $(document).on('host:load', '[data-filter-host]', function (e) {
+        if (e.target === this) {
+            muat($(this), $(this).data('filter-host'));
+        }
+    });
+
     $(function () {
-        $('[data-drilldown], [data-filter-host]').each(function () {
+        $('[data-drilldown], [data-filter-host]').not('[data-lazy]').each(function () {
             var $host = $(this);
             if ($.trim($host.html()) === '' || $host.children('[data-placeholder]').length) {
                 muat($host, $host.data('drilldown') || $host.data('filter-host'));

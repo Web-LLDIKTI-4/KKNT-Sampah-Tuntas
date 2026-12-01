@@ -250,6 +250,9 @@
                         <h2 class="lp-title" id="dataSampahTitle">{{ $navItems['rekapitulasi-pendataan-sampah'] }}</h2>
                         <p class="lp-lead">Rekap pendataan sampah rumah tangga per wilayah.</p>
                     </div>
+                    <button type="button" class="btn btn-primary lp-cta text-nowrap" data-bs-toggle="modal" data-bs-target="#modalCapaianKpi">
+                        <i class="ri-bar-chart-box-line me-1" aria-hidden="true"></i> Mau lihat Capaian per Kelurahan?
+                    </button>
                 </div>
                 <div data-reveal>
                     <div data-filter-host="{{ route('login.data-sampah') }}" data-live="30" aria-live="polite">
@@ -595,18 +598,16 @@
         @if ($faqList->isNotEmpty())
             <section class="lp-section lp-section-alt" id="faq" tabindex="-1" aria-labelledby="faqTitle">
                 <div class="container-xxl">
-                    <div class="faq-layout">
-                        <div class="lp-head" data-reveal>
-                            <div>
-                                <p class="lp-kicker">FAQ</p>
-                                <h2 class="lp-title" id="faqTitle">{{ $navItems['faq'] }}</h2>
-                                <p class="lp-lead">Ada Pertanyaan Seputar PROGRAM GRADASI : KKNT Sampah Tuntas ? <br />
-                                Temukan jawaban atas berbagai pertanyaan mengenai persyaratan, mekanisme, dan pelaksanaan program.</p>
-                            </div>
+                    <div class="lp-head mb-0" data-reveal>
+                        <div>
+                            <p class="lp-kicker">FAQ</p>
+                            <h2 class="lp-title" id="faqTitle">{{ $navItems['faq'] }}</h2>
+                            <p class="lp-lead">Ada Pertanyaan Seputar PROGRAM GRADASI : KKNT Sampah Tuntas ? <br />
+                            Temukan jawaban atas berbagai pertanyaan mengenai persyaratan, mekanisme, dan pelaksanaan program.</p>
                         </div>
-                        <div data-reveal>
-                            @include('faq._publik', ['faqList' => $faqList])
-                        </div>
+                        <button type="button" class="btn btn-primary lp-cta text-nowrap" data-bs-toggle="modal" data-bs-target="#modalFaq">
+                            <i class="ri-question-answer-line me-1" aria-hidden="true"></i> Lihat Daftar FAQ ({{ $faqList->count() }})
+                        </button>
                     </div>
                 </div>
             </section>
@@ -694,6 +695,51 @@
             </div>
         </div>
     </div>
+
+    {{-- Modal Capaian KPI per kelurahan: tabel dimuat saat modal pertama dibuka (landing.js → drilldown.js) --}}
+    <div class="modal fade" id="modalCapaianKpi" tabindex="-1" aria-labelledby="modalCapaianKpiTitle" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title" id="modalCapaianKpiTitle">Capaian per Kelurahan/Desa</h5>
+                        <p class="small text-muted mb-0">Ketaatan pemilahan dan penurunan timbulan sampah per kelurahan/desa, beserta perguruan tinggi yang ditempatkan.</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <div data-filter-host="{{ route('login.capaian-kpi') }}" data-lazy>
+                        <div class="placeholder-glow" data-placeholder aria-busy="true">
+                            <span class="visually-hidden">Memuat capaian per kelurahan…</span>
+                            <div aria-hidden="true">
+                                <span class="placeholder col-4 col-md-3 placeholder-lg mb-4"></span>
+                                @for ($r = 0; $r < 8; $r++)
+                                    <span class="placeholder col-12 placeholder-lg mb-2"></span>
+                                @endfor
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if ($faqList->isNotEmpty())
+        {{-- Modal FAQ --}}
+        <div class="modal fade" id="modalFaq" tabindex="-1" aria-labelledby="modalFaqTitle" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="modalFaqTitle">{{ $navItems['faq'] }}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        @include('faq._publik', ['faqList' => $faqList])
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     {{-- Modal daftar status (mobilisasi, pelaksanaan, set lokasi, ketua): paginasi & pencarian di server --}}
     <div class="modal fade" id="modalStatusList" tabindex="-1" aria-labelledby="modalStatusListTitle" aria-hidden="true"

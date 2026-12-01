@@ -1,4 +1,5 @@
-{{-- Filter, tabel & pagination Capaian KPI; dimuat ulang lewat public/js/drilldown.js (data-filter-host) --}}
+{{-- Filter, tabel & pagination Capaian KPI; dimuat ulang lewat public/js/drilldown.js (data-filter-host).
+     $publik (modal landing): tanpa export & detail PTS --}}
 @php
     use App\Http\Requests\CapaianKpiRequest;
     use App\Models\PenguranganSampah;
@@ -7,13 +8,16 @@
     $persen = fn ($v) => PenguranganSampah::formatPersen($v === null ? null : (float) $v);
     $klasterOf = fn ($k) => PenguranganSampah::KLASTER[$k] ?? null;
     $semua = PenguranganSampahService::SEMUA_BULAN;
+    $publik ??= false;
+    $rute = $publik ? 'login.capaian-kpi' : 'capaian-kpi';
+    $jumlahKolom = $publik ? 9 : 10;
     // per_page 0 (semua) tetap dibawa; default tidak perlu ditulis di URL
     $filterAktif = array_filter([
         'bulan' => $bulan, 'q' => $params['q'], 'sort' => $params['sort'], 'dir' => $params['sort'] ? $params['dir'] : null,
         'per_page' => $params['per_page'] === CapaianKpiRequest::PER_PAGE_DEFAULT ? null : $params['per_page'],
     ], fn ($v) => $v !== null && $v !== '');
     // Klik kolom baru = asc, kolom sama = toggle; sort di server agar berlaku untuk semua halaman
-    $sortUrl = fn ($kolom) => route('capaian-kpi', array_merge($filterAktif, [
+    $sortUrl = fn ($kolom) => route($rute, array_merge($filterAktif, [
         'sort' => $kolom,
         'dir' => $params['sort'] === $kolom && $params['dir'] === 'asc' ? 'desc' : 'asc',
     ]));
@@ -49,8 +53,10 @@
                 @endforeach
             </select>
         </div>
-        <a href="{{ route('capaian-kpi.export', $filterAktif) }}"
-           class="btn btn-sm btn-success btn-filter align-self-start" title="Export sesuai filter & pencarian"><i class="ri-file-excel-2-line" aria-hidden="true"></i> Export</a>
+        @unless ($publik)
+            <a href="{{ route('capaian-kpi.export', $filterAktif) }}"
+               class="btn btn-sm btn-success btn-filter align-self-start" title="Export sesuai filter & pencarian"><i class="ri-file-excel-2-line" aria-hidden="true"></i> Export</a>
+        @endunless
     </div>
     <div class="col-md-5 col-lg-4 ms-md-auto">
         <input type="search" name="q" value="{{ $params['q'] }}" maxlength="100" autocomplete="off" aria-label="Cari"
@@ -69,18 +75,20 @@
                         <a href="{{ $sortUrl($kolom) }}" class="table-sort text-reset" title="Urutkan {{ $label }} di tiap kecamatan & kelurahan">{{ $label }}<i class="{{ $sortIcon($kolom) }}" aria-hidden="true"></i></a>
                     </th>
                 @endforeach
-                <th class="text-center" width="1">Aksi</th>
+                @unless ($publik)
+                    <th class="text-center" width="1">Aksi</th>
+                @endunless
             </tr>
         </thead>
         <tbody>
             @php $no = $kelurahan->firstItem(); @endphp
             @forelse ($kelurahan->getCollection()->groupBy(fn ($r) => $r->kab_kota ?? '') as $kabKota => $perKab)
                 <tr class="table-warning">
-                    <td colspan="10" class="fw-bold">{{ $kabKota ?: 'Kabupaten/Kota belum diatur' }}</td>
+                    <td colspan="{{ $jumlahKolom }}" class="fw-bold">{{ $kabKota ?: 'Kabupaten/Kota belum diatur' }}</td>
                 </tr>
                 @foreach ($perKab->groupBy(fn ($r) => $r->kecamatan ?? '') as $kecamatan => $perKec)
                     <tr>
-                        <td colspan="10" class="fw-semibold"><span class="text-muted fw-normal">Kecamatan</span> {{ $kecamatan ?: '-' }}</td>
+                        <td colspan="{{ $jumlahKolom }}" class="fw-semibold"><span class="text-muted fw-normal">Kecamatan</span> {{ $kecamatan ?: '-' }}</td>
                     </tr>
                     @foreach ($perKec as $kel)
                         <tr class="table-light">
@@ -93,7 +101,9 @@
                             <td></td>
                             <td></td>
                             <td class="text-center">@if ($k = $klasterOf($kel->klaster))<span class="badge {{ $k['badge'] }}">{{ $k['label'] }}</span>@else - @endif</td>
-                            <td></td>
+                            @unless ($publik)
+                                <td></td>
+                            @endunless
                         </tr>
                         @forelse ($kel->pt as $pt)
                             <tr>
@@ -106,22 +116,24 @@
                                 <td class="text-center">{{ PenguranganSampah::formatAngka($pt->jumlah_mahasiswa) }}</td>
                                 <td class="text-center">{{ PenguranganSampah::formatAngka($pt->jumlah_dpl) }}</td>
                                 <td class="text-center">@if ($k = $klasterOf($pt->klaster))<span class="badge {{ $k['badge'] }}">{{ $k['label'] }}</span>@else - @endif</td>
+                                @unless ($publik)
                                 <td class="text-center">
                                     <x-button.icon action="view" :modal="route('capaian-kpi.detail', ['desa' => $kel->id_desa, 'kodept' => $pt->kodept, 'bulan' => $bulan])"
                                         :title="'Detail '.$pt->nama_pt.' - '.$kel->desa" :aria-label="'Detail '.$pt->nama_pt" />
                                 </td>
+                                @endunless
                             </tr>
                         @empty
                             <tr>
                                 <td></td>
-                                <td colspan="9" class="text-muted small">Belum ada perguruan tinggi yang ditempatkan</td>
+                                <td colspan="{{ $jumlahKolom - 1 }}" class="text-muted small">Belum ada perguruan tinggi yang ditempatkan</td>
                             </tr>
                         @endforelse
                     @endforeach
                 @endforeach
             @empty
                 <tr>
-                    <td colspan="10" class="text-center text-muted">
+                    <td colspan="{{ $jumlahKolom }}" class="text-center text-muted">
                         {{ $params['q'] ? 'Tidak ada kelurahan/desa yang cocok dengan pencarian' : 'Belum ada kelurahan/desa dengan data pendataan sampah' }}
                     </td>
                 </tr>

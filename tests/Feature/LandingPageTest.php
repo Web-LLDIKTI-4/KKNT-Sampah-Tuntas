@@ -472,6 +472,7 @@ class LandingPageTest extends TestCase
             ->assertViewHas('faqList', fn ($list) => $list->isEmpty())
             ->assertDontSee('id="faq"', false)
             ->assertDontSee('href="#faq"', false)
+            ->assertDontSee('id="modalFaq"', false)
             ->assertDontSee('Pusat Informasi (FAQ)');
     }
 
@@ -484,8 +485,8 @@ class LandingPageTest extends TestCase
             ->assertSee('href="#faq"', false)
             ->assertSee('id="faq"', false)
             ->assertSee('Pusat Informasi (FAQ)')
-            ->assertSeeInOrder(['id="dokumen"', 'id="faq"', '<footer'], false)
-            ->assertSeeInOrder(['Pertanyaan pertama?', 'Pertanyaan kedua?'])
+            // Section hanya tombol; daftar FAQ di modal setelah footer
+            ->assertSeeInOrder(['id="dokumen"', 'id="faq"', 'data-bs-target="#modalFaq"', 'Lihat Daftar FAQ (2)', '<footer', 'id="modalFaq"', 'Pertanyaan pertama?', 'Pertanyaan kedua?'], false)
             ->assertSee('<div class="faq-answer-text">Baris satu'."\n".'Baris dua</div>', false)
             ->assertDontSee('accordion-collapse collapse show', false);
 

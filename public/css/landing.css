@@ -1279,12 +1279,7 @@ body.lp {
     color: #8b8ea8;
 }
 
-/* ---------- FAQ (faq._publik) ---------- */
-.faq-layout {
-    display: grid;
-    gap: 0.5rem 3rem;
-}
-
+/* ---------- FAQ (faq._publik, di #modalFaq) ---------- */
 .faq-accordion {
     --bs-accordion-bg: var(--lp-bg);
     --bs-accordion-border-color: var(--lp-line);
@@ -1374,18 +1369,6 @@ body.lp {
 
 .faq-answer-text + .faq-answer-img {
     margin-top: 0.9rem;
-}
-
-@media (min-width: 992px) {
-    .faq-layout {
-        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-        align-items: start;
-    }
-
-    .faq-layout .lp-head {
-        position: sticky;
-        top: calc(var(--lp-nav-h) + 1.5rem);
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

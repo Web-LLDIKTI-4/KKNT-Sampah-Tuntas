@@ -10,6 +10,12 @@
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   var hasIO = "IntersectionObserver" in window;
 
+  // Modal capaian per kelurahan: muat tabel saat dibuka; gagal = skeleton tetap, dicoba lagi saat dibuka ulang
+  $("#modalCapaianKpi").on("show.bs.modal", function () {
+    var $host = $(this).find("[data-filter-host]");
+    if ($host.children("[data-placeholder]").length) $host.trigger("host:load");
+  });
+
   // Count-up; angka asli tetap tampil bila JS/IO tidak tersedia
   (function () {
     var els = document.querySelectorAll(".count-up");

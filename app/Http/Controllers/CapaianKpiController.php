@@ -10,28 +10,25 @@ use App\Services\PenguranganSampahService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
 
 class CapaianKpiController extends Controller
 {
     public function index(CapaianKpiRequest $request, PenguranganSampahService $sampah)
     {
-        $data = $this->data($request, $sampah);
-        $total = $data['kelurahan']->count();
-        $pilihan = (int) ($request->validated('per_page') ?? CapaianKpiRequest::PER_PAGE_DEFAULT);
-        // 0 = semua kelurahan dalam satu halaman
-        $perPage = $pilihan ?: max($total, 1);
-        $page = $pilihan ? LengthAwarePaginator::resolveCurrentPage() : 1;
-        $data['params']['per_page'] = $pilihan;
-        $data['kelurahan'] = new LengthAwarePaginator(
-            $data['kelurahan']->forPage($page, $perPage)->values(),
-            $total,
-            $perPage,
-            $page,
-            ['path' => $request->url(), 'query' => $request->query()],
-        );
-
         // Filter, cari, sort & halaman memuat ulang bagian tabel saja (drilldown.js)
-        return view($request->ajax() ? 'capaiankpi._tabel' : 'capaiankpi.index', $data);
+        return view($request->ajax() ? 'capaiankpi._tabel' : 'capaiankpi.index', $this->tabel($request, $sampah));
+    }
+
+    // Versi landing (modal): tanpa export & detail PTS (memuat kontak ketua kelompok)
+    public function publik(CapaianKpiRequest $request, PenguranganSampahService $sampah)
+    {
+        // Hanya bulan yang ada datanya, agar kombinasi key cache terbatas
+        $bulanList = Cache::remember(PenguranganSampah::PUBLIC_BULAN_CACHE_KEY, now()->addMinutes(10), fn () => $sampah->bulanList()->all());
+        $request->validate(['bulan' => ['nullable', Rule::in([PenguranganSampahService::SEMUA_BULAN, ...$bulanList])]]);
+
+        // Default publik: semua bulan
+        return view('capaiankpi._tabel', $this->tabel($request, $sampah, PenguranganSampahService::SEMUA_BULAN) + ['publik' => true]);
     }
 
     public function export(CapaianKpiRequest $request, PenguranganSampahService $sampah)
@@ -66,10 +63,30 @@ class CapaianKpiController extends Controller
         };
     }
 
-    // Data per bulan di-cache (versi berganti saat data sampah berubah); cari & sort diterapkan setelahnya
-    private function data(CapaianKpiRequest $request, PenguranganSampahService $sampah): array
+    private function tabel(CapaianKpiRequest $request, PenguranganSampahService $sampah, ?string $bulanDefault = null): array
     {
-        $bulan = $request->validated('bulan');
+        $data = $this->data($request, $sampah, $bulanDefault);
+        $total = $data['kelurahan']->count();
+        $pilihan = (int) ($request->validated('per_page') ?? CapaianKpiRequest::PER_PAGE_DEFAULT);
+        // 0 = semua kelurahan dalam satu halaman
+        $perPage = $pilihan ?: max($total, 1);
+        $page = $pilihan ? LengthAwarePaginator::resolveCurrentPage() : 1;
+        $data['params']['per_page'] = $pilihan;
+        $data['kelurahan'] = new LengthAwarePaginator(
+            $data['kelurahan']->forPage($page, $perPage)->values(),
+            $total,
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
+
+        return $data;
+    }
+
+    // Data per bulan di-cache (versi berganti saat data sampah berubah); cari & sort diterapkan setelahnya
+    private function data(CapaianKpiRequest $request, PenguranganSampahService $sampah, ?string $bulanDefault = null): array
+    {
+        $bulan = $request->validated('bulan') ?? $bulanDefault;
         $versi = Cache::get(PenguranganSampah::PUBLIC_VERSION_CACHE_KEY, '0');
         $data = Cache::remember('capaiankpi.v3.'.$versi.'.'.($bulan ?? 'terakhir'), now()->addMinutes(10), fn () => $sampah->capaianKpiKelurahan($bulan));
 

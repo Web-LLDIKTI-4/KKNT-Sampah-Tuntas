@@ -25,7 +25,7 @@ class CapaianKpiRequest extends FormRequest
 
     public const PER_PAGE_DEFAULT = 25;
 
-    // Akses dijaga middleware role di route
+    // Akses dijaga middleware role di route (versi publik: CapaianKpiController::publik)
     public function authorize(): bool
     {
         return true;

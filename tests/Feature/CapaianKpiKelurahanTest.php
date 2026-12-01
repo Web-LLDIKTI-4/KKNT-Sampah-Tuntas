@@ -333,4 +333,35 @@ class CapaianKpiKelurahanTest extends TestCase
         $this->get(route('capaian-kpi', ['dir' => 'up']))->assertSessionHasErrors('dir');
         $this->get(route('capaian-kpi', ['q' => str_repeat('a', 101)]))->assertSessionHasErrors('q');
     }
+
+    public function test_landing_has_button_and_lazy_modal_for_capaian_kpi(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['id="rekapitulasi-pendataan-sampah"', 'data-bs-target="#modalCapaianKpi"', 'Mau lihat Capaian per Kelurahan?', 'id="peserta"'], false)
+            ->assertSee('data-filter-host="'.route('login.capaian-kpi').'" data-lazy', false)
+            // Data dimuat saat modal dibuka, bukan saat render landing
+            ->assertDontSee('a. Univ Hijau');
+    }
+
+    public function test_guest_can_load_public_table_without_export_and_detail(): void
+    {
+        $this->get(route('login.capaian-kpi', ['sort' => 'desa']))
+            ->assertOk()
+            ->assertViewIs('capaiankpi._tabel')
+            ->assertSeeInOrder(['Wilayah / PTS', 'Klaster', 'Kabupaten Beta', 'Desa Dua', 'a. Univ Kuning', 'Kota Alfa', 'Desa Satu', 'a. Univ Hijau'])
+            // Default publik = Semua Bulan; sort & filter tetap di route publik
+            ->assertViewHas('bulan', PenguranganSampahService::SEMUA_BULAN)
+            ->assertSee('<option value="'.PenguranganSampahService::SEMUA_BULAN.'" selected>Semua Bulan</option>', false)
+            ->assertSee(e(route('login.capaian-kpi', ['bulan' => PenguranganSampahService::SEMUA_BULAN, 'sort' => 'desa', 'dir' => 'desc'])), false)
+            ->assertDontSee(route('capaian-kpi'), false)
+            ->assertDontSee('Aksi')
+            ->assertDontSee('Export');
+    }
+
+    public function test_public_table_only_accepts_months_with_data(): void
+    {
+        $this->getJson(route('login.capaian-kpi', ['bulan' => PenguranganSampahService::SEMUA_BULAN]))->assertOk();
+        $this->getJson(route('login.capaian-kpi', ['bulan' => '2001-01']))->assertStatus(422)->assertJsonValidationErrors('bulan');
+        $this->getJson(route('login.capaian-kpi', ['sort' => 'email']))->assertStatus(422)->assertJsonValidationErrors('sort');
+    }
 }
