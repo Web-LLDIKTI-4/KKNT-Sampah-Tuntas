@@ -250,9 +250,6 @@
                         <h2 class="lp-title" id="dataSampahTitle">{{ $navItems['rekapitulasi-pendataan-sampah'] }}</h2>
                         <p class="lp-lead">Rekap pendataan sampah rumah tangga per wilayah.</p>
                     </div>
-                    <button type="button" class="btn btn-primary lp-cta text-nowrap" data-bs-toggle="modal" data-bs-target="#modalCapaianKpi">
-                        <i class="ri-bar-chart-box-line me-1" aria-hidden="true"></i> Mau lihat Capaian per Kelurahan?
-                    </button>
                 </div>
                 <div data-reveal>
                     <div data-filter-host="{{ route('login.data-sampah') }}" data-live="30" aria-live="polite">

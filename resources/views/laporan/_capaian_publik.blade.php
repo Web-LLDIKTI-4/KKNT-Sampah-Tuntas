@@ -19,6 +19,12 @@
 @endphp
 <div class="capaian-publik" data-drilldown-root data-params='@json($params)'>
     <div class="capaian-toolbar d-flex flex-wrap align-items-end justify-content-end gap-2 mb-3">
+        @if ($publik ?? false)
+            {{-- Modal #modalCapaianKpi ada di landing.blade.php --}}
+            <button type="button" class="btn btn-sm btn-primary btn-filter capaian-action me-auto" data-bs-toggle="modal" data-bs-target="#modalCapaianKpi">
+                <i class="ri-bar-chart-box-line me-1" aria-hidden="true"></i> Melihat Capaian Per Kelurahan/PTS
+            </button>
+        @endif
         <div class="capaian-field">
             <label class="form-label small mb-1" for="capaianBulan">Bulan</label>
             <select name="bulan" id="capaianBulan" class="form-select form-select-sm">

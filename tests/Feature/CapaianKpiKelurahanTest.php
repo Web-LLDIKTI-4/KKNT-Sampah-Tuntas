@@ -337,7 +337,8 @@ class CapaianKpiKelurahanTest extends TestCase
     public function test_landing_has_button_and_lazy_modal_for_capaian_kpi(): void
     {
         $this->get('/')->assertOk()
-            ->assertSeeInOrder(['id="rekapitulasi-pendataan-sampah"', 'data-bs-target="#modalCapaianKpi"', 'Mau lihat Capaian per Kelurahan?', 'id="peserta"'], false)
+            ->assertSeeInOrder(['id="capaian"', 'data-bs-target="#modalCapaianKpi"', 'Melihat Capaian Per Kelurahan/PTS', 'name="bulan"', 'id="rekapitulasi-pendataan-sampah"'], false)
+            ->assertDontSee('Mau lihat Capaian per Kelurahan?')
             ->assertSee('data-filter-host="'.route('login.capaian-kpi').'" data-lazy', false)
             // Data dimuat saat modal dibuka, bukan saat render landing
             ->assertDontSee('a. Univ Hijau');
