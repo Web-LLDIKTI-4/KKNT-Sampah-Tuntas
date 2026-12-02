@@ -204,7 +204,7 @@ class CapaianKpiKelurahanTest extends TestCase
             ->assertSee('aria-sort=descending', false);
         // Kolom aktif (desc) dibalik ke asc, kolom lain mulai asc
         foreach (array_keys(CapaianKpiRequest::SORT) as $kolom) {
-            $res->assertSee(e(route('capaian-kpi', ['bulan' => $this->bulan, 'sort' => $kolom, 'dir' => 'asc'])), false);
+            $res->assertSee(e(route('capaian-kpi', ['bulan' => PenguranganSampahService::SEMUA_BULAN, 'sort' => $kolom, 'dir' => 'asc'])), false);
         }
     }
 
@@ -222,7 +222,7 @@ class CapaianKpiKelurahanTest extends TestCase
     {
         $this->loginAs('pemda');
         $ws = $this->xlsxFromResponse(
-            $this->get(route('capaian-kpi.export', ['q' => 'alfa', 'sort' => 'desa'])),
+            $this->get(route('capaian-kpi.export', ['bulan' => $this->bulan, 'q' => 'alfa', 'sort' => 'desa'])),
             '/capaian-kpi-kelurahan-'.$this->bulan.'_.*\\.xlsx/'
         );
 
@@ -269,12 +269,21 @@ class CapaianKpiKelurahanTest extends TestCase
         $this->get(route('capaian-kpi.detail', ['desa' => $this->d['desa_satu']->id_desa, 'kodept' => $this->d['pt_hijau']->npsn]))->assertRedirect(route('home'));
     }
 
+    public function test_dashboard_default_is_semua_bulan(): void
+    {
+        $this->loginAs('admin');
+        $this->get(route('capaian-kpi'))->assertOk()
+            ->assertViewHas('bulan', PenguranganSampahService::SEMUA_BULAN)
+            ->assertSee('<option value="'.PenguranganSampahService::SEMUA_BULAN.'" selected>Semua Bulan</option>', false);
+        $this->get(route('capaian-kpi.export'))->assertOk()->assertDownload();
+    }
+
     public function test_pts_rows_have_detail_action_button(): void
     {
         $this->loginAs('admin');
         $this->get(route('capaian-kpi'))->assertOk()
             ->assertSee('btn-action-view', false)
-            ->assertSee(e(route('capaian-kpi.detail', ['desa' => $this->d['desa_satu']->id_desa, 'kodept' => $this->d['pt_hijau']->npsn, 'bulan' => $this->bulan])), false);
+            ->assertSee(e(route('capaian-kpi.detail', ['desa' => $this->d['desa_satu']->id_desa, 'kodept' => $this->d['pt_hijau']->npsn, 'bulan' => PenguranganSampahService::SEMUA_BULAN])), false);
     }
 
     public function test_ajax_request_returns_table_partial_with_filter_links(): void
@@ -287,7 +296,7 @@ class CapaianKpiKelurahanTest extends TestCase
             ->assertSee('data-filter-links', false)
             ->assertSee('Desa Dua')
             ->assertDontSee('Desa Satu')
-            ->assertSee(e(route('capaian-kpi.export', ['bulan' => $this->bulan, 'q' => 'beta', 'sort' => 'desa', 'dir' => 'asc'])), false);
+            ->assertSee(e(route('capaian-kpi.export', ['bulan' => PenguranganSampahService::SEMUA_BULAN, 'q' => 'beta', 'sort' => 'desa', 'dir' => 'asc'])), false);
 
         $this->get(route('capaian-kpi'))->assertViewIs('capaiankpi.index')->assertSee('data-filter-host', false);
     }
@@ -313,7 +322,7 @@ class CapaianKpiKelurahanTest extends TestCase
         $this->assertSame([30, false], [$semua->count(), $semua->hasPages()]);
         $this->get(route('capaian-kpi', ['per_page' => 0]))
             ->assertSee('<option value="0" selected>Semua</option>', false)
-            ->assertSee(e(route('capaian-kpi', ['bulan' => $this->bulan, 'per_page' => 0, 'sort' => 'desa', 'dir' => 'asc'])), false);
+            ->assertSee(e(route('capaian-kpi', ['bulan' => PenguranganSampahService::SEMUA_BULAN, 'per_page' => 0, 'sort' => 'desa', 'dir' => 'asc'])), false);
 
         $this->get(route('capaian-kpi', ['per_page' => 7]))->assertSessionHasErrors('per_page');
     }

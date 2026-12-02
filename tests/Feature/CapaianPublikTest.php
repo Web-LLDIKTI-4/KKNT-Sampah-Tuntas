@@ -240,7 +240,7 @@ class CapaianPublikTest extends TestCase
         };
         $cek($this->get('login/laporan?bulan='.$this->bulan.'&kecamatan='.$this->d['kecD']->id_kecamatan));
         $this->loginAs('admin');
-        $cek($this->get('dashboard-pengurangan-sampah?kecamatan='.$this->d['kecD']->id_kecamatan, ['X-Requested-With' => 'XMLHttpRequest']));
+        $cek($this->get('dashboard-pengurangan-sampah?bulan='.$this->bulan.'&kecamatan='.$this->d['kecD']->id_kecamatan, ['X-Requested-With' => 'XMLHttpRequest']));
 
         // Kosong: colspan ikut 7 kolom
         $this->get('dashboard-pengurangan-sampah?kecamatan='.$this->d['kecD']->id_kecamatan.'&klaster=merah', ['X-Requested-With' => 'XMLHttpRequest'])
@@ -347,7 +347,7 @@ class CapaianPublikTest extends TestCase
             ->assertSee('Masalah Bulan Ini')->assertDontSee('Masalah Bulan Lain');
     }
 
-    public function test_semua_bulan_is_default_and_aggregates_all_months_on_landing_only(): void
+    public function test_semua_bulan_is_default_and_aggregates_all_months_on_landing_and_dashboard(): void
     {
         // Beta: 5% ($this->bulan) + 45% (2 bulan lalu) -> semua = 1 - 150/200 = 25%
         $bulanLalu = now()->subMonths(2)->format('Y-m');
@@ -376,9 +376,16 @@ class CapaianPublikTest extends TestCase
         $this->get('/')->assertOk()->assertSee('<option value="semua" selected>Semua Bulan</option>', false);
         $this->get('login/laporan')->assertOk()->assertSee('<option value="semua" selected>Semua Bulan</option>', false);
         $this->get('login/laporan/export')->assertOk()->assertDownload('capaian-program-semua.xlsx');
-        // Dashboard admin belum menerima 'semua' (validasi Y-m), jadi opsinya tidak tampil
+        // Dashboard juga default semua bulan (capaian, rekap LLDIKTI, total & export)
         $this->loginAs('admin');
-        $this->get('dashboard-pengurangan-sampah', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertDontSee('>Semua Bulan</option>', false);
+        $this->get('dashboard-pengurangan-sampah', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSee('<option value="semua" selected>Semua Bulan</option>', false);
+        $dash = $this->get('dashboard-pengurangan-sampah')->assertOk();
+        $this->assertSame(PenguranganSampahService::SEMUA_BULAN, $dash->viewData('laporan')['params']['bulan']);
+        $this->assertEqualsCanonicalizing([$this->bulan, $bulanLalu], $dash->viewData('rekap')->pluck('bulan')->all());
+        $this->assertEquals(22.5, $dash->viewData('total')->persen_penurunan_timbulan);
+        $this->get('dashboard-pengurangan-sampah/export-capaian')->assertOk()->assertDownload('capaian-program-semua.xlsx');
+        $this->get('dashboard-pengurangan-sampah?bulan=2026-13')->assertSessionHasErrors('bulan');
     }
 
     public function test_drilldown_publik_with_kodept_only_contains_that_pt(): void

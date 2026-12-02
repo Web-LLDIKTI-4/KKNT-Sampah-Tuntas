@@ -16,7 +16,7 @@ class CapaianProgramExportController extends Controller
     public function __invoke(PenguranganSampahDashboardRequest $request, PenguranganSampahService $sampah)
     {
         return $this->unduh($sampah->capaianProgram([
-            'bulan' => $request->validated('bulan'),
+            'bulan' => $request->validated('bulan') ?? PenguranganSampahService::SEMUA_BULAN,
             'klaster' => $request->validated('klaster'),
         ]));
     }

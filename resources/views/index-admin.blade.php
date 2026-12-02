@@ -46,6 +46,8 @@
     @endif
 
     <div class="row g-6">
+    {{-- Role DPL: kartu Informasi DPL tidak ditampilkan --}}
+    @if ($userRole !== 'dpl')
     <!-- Organic Sessions Chart-->
     <div class="col-lg-4 col-md-6 order-1 order-lg-0">
         <div class="card h-100">
@@ -54,8 +56,6 @@
                 <p class="mb-0 card-subtitle">Data DPL</p>
             </div>
             <div class="card-body">
-                {{-- Role PT: tanpa Jumlah DPL, hanya Laporan DPL --}}
-                @if ($userRole !== 'pt')
                 <div class="d-flex align-items-center mb-6">
                     <div class="avatar">
                         <div class="avatar-initial bg-label-info rounded">
@@ -67,7 +67,6 @@
                         <small>{{$jumlahdpl}} Orang</small>
                     </div>
                 </div>
-                @endif
                 @if (!in_array($userRole, ['kepala', 'pemda']))
                     <div class="d-flex align-items-center">
                         <div class="avatar">
@@ -99,6 +98,7 @@
         </div>
     </div>
     <!--/ Organic Sessions Chart-->
+    @endif
 
     <!-- Project Timeline Chart-->
     <div class="col-lg-8 col-12">

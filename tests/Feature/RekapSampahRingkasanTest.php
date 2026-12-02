@@ -42,6 +42,23 @@ class RekapSampahRingkasanTest extends TestCase
         }
     }
 
+    public function test_default_filter_bulan_semua_bulan(): void
+    {
+        $desa = Desa::factory()->create(['desa' => 'Desa Default']);
+        $mhs = Mahasiswa::factory()->create(['kodept' => Satuanpendidikan::factory()->create()->npsn]);
+        Mahasiswa_lokasi::create(['tahun' => (int) date('Y'), 'id_mahasiswa' => $mhs->id_mahasiswa, 'id_desa' => $desa->id_desa, 'user_in_up' => $mhs->email]);
+        foreach (['2026-09-10', '2026-10-10'] as $tanggal) {
+            PendataanPemilahanSampah::factory()->create(['email' => $mhs->email, 'tanggal' => $tanggal]);
+        }
+
+        $this->loginAs('admin');
+        $res = $this->get('rekapsampah')->assertOk()
+            ->assertSee('<option value="semua" selected>Semua Bulan</option>', false);
+        $this->assertNull($res->viewData('filter')['bulan']);
+        $this->assertEqualsCanonicalizing(['2026-09', '2026-10'], $res->viewData('subtotal')->flatMap(fn ($l) => $l->bulan)->pluck('bulan')->all());
+        $this->assertSame('2026-10', $this->get('rekapsampah?bulan=2026-10')->viewData('filter')['bulan']);
+    }
+
     public function test_tamu_dan_role_lain_ditolak(): void
     {
         $this->get('rekapsampah')->assertRedirect(route('login'));

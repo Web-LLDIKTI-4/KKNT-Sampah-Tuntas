@@ -164,10 +164,8 @@ class RekapsampahController extends Controller
     {
         $kodept = $ptScope ?? ($input['kodept'] ?? null);
 
-        // PT dikunci ke PT-nya sendiri; bulan default = bulan terakhir yang ada datanya, "semua" = tanpa filter bulan
-        $bulan = $input['bulan'] ?? null;
-        $bulan = $bulan === 'semua' ? null : ($bulan ?: $sampah->bulanTerakhir($kodept));
-        $filter = ['bulan' => $bulan, 'id_kecamatan' => $input['kecamatan'] ?? null, 'kodept' => $kodept, 'lokasi' => $input['lokasi'] ?? null];
+        // PT dikunci ke PT-nya sendiri; bulan default = semua bulan (null = tanpa filter bulan)
+        $filter = ['bulan' => PenguranganSampahService::bulanQuery($input['bulan'] ?? null), 'id_kecamatan' => $input['kecamatan'] ?? null, 'kodept' => $kodept, 'lokasi' => $input['lokasi'] ?? null];
 
         if ($ptScope !== null) {
             return [$filter + ['klaster' => null], collect()];

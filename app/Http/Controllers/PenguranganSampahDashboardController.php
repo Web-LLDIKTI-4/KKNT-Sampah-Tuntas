@@ -18,7 +18,7 @@ class PenguranganSampahDashboardController extends Controller
             return view('laporan._capaian_publik', $laporan);
         }
 
-        // Rekap LLDIKTI ikut bulan laporan (default bulan terakhir yang ada log)
+        // Rekap LLDIKTI ikut bulan laporan (default semua bulan)
         $filterRekap = ['bulan' => $laporan['params']['bulan'], 'kodept' => $filter['kodept']];
 
         return view('pengurangansampah.index', [
@@ -37,7 +37,7 @@ class PenguranganSampahDashboardController extends Controller
 
         return [
             'kodept' => $user->role === 'pt' ? $user->email : $request->validated('kodept'),
-            'bulan' => $request->validated('bulan'),
+            'bulan' => $request->validated('bulan') ?? PenguranganSampahService::SEMUA_BULAN,
             'id_kecamatan' => $request->validated('kecamatan'),
             'id_desa' => $request->validated('desa'),
             'klaster' => $request->validated('klaster'),

@@ -25,7 +25,7 @@ class PenguranganSampahService
     public const SEMUA_BULAN = 'semua';
 
     // Filter bulan untuk query: 'semua' = tanpa filter bulan
-    private static function bulanQuery(?string $bulan): ?string
+    public static function bulanQuery(?string $bulan): ?string
     {
         return $bulan === self::SEMUA_BULAN ? null : $bulan;
     }
@@ -831,7 +831,8 @@ class PenguranganSampahService
             ->join('mahasiswa as lm', 'lm.email', '=', 'p.email')
             ->joinSub($lokasiTerakhir, 'lt', 'lt.id_mahasiswa', '=', 'lm.id_mahasiswa')
             ->join('mahasiswa_lokasi as ml', fn ($j) => $j->on('ml.id_mahasiswa', '=', 'lt.id_mahasiswa')->on('ml.tahun', '=', 'lt.tahun'))
-            ->when($filter['bulan'] ?? null, function (Builder $q, $v) {
+            // 'semua' = tanpa filter bulan
+            ->when(self::bulanQuery($filter['bulan'] ?? null), function (Builder $q, $v) {
                 $awal = Carbon::createFromFormat('Y-m-d', $v.'-01')->startOfDay();
                 $q->whereBetween('p.tanggal', [$awal->toDateString(), $awal->copy()->endOfMonth()->toDateString()]);
             })

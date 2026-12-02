@@ -27,8 +27,7 @@ class CapaianKpiController extends Controller
         $bulanList = Cache::remember(PenguranganSampah::PUBLIC_BULAN_CACHE_KEY, now()->addMinutes(10), fn () => $sampah->bulanList()->all());
         $request->validate(['bulan' => ['nullable', Rule::in([PenguranganSampahService::SEMUA_BULAN, ...$bulanList])]]);
 
-        // Default publik: semua bulan
-        return view('capaiankpi._tabel', $this->tabel($request, $sampah, PenguranganSampahService::SEMUA_BULAN) + ['publik' => true]);
+        return view('capaiankpi._tabel', $this->tabel($request, $sampah) + ['publik' => true]);
     }
 
     public function export(CapaianKpiRequest $request, PenguranganSampahService $sampah)
@@ -63,9 +62,9 @@ class CapaianKpiController extends Controller
         };
     }
 
-    private function tabel(CapaianKpiRequest $request, PenguranganSampahService $sampah, ?string $bulanDefault = null): array
+    private function tabel(CapaianKpiRequest $request, PenguranganSampahService $sampah): array
     {
-        $data = $this->data($request, $sampah, $bulanDefault);
+        $data = $this->data($request, $sampah);
         $total = $data['kelurahan']->count();
         $pilihan = (int) ($request->validated('per_page') ?? CapaianKpiRequest::PER_PAGE_DEFAULT);
         // 0 = semua kelurahan dalam satu halaman
@@ -84,11 +83,12 @@ class CapaianKpiController extends Controller
     }
 
     // Data per bulan di-cache (versi berganti saat data sampah berubah); cari & sort diterapkan setelahnya
-    private function data(CapaianKpiRequest $request, PenguranganSampahService $sampah, ?string $bulanDefault = null): array
+    // Default semua bulan (dashboard & landing)
+    private function data(CapaianKpiRequest $request, PenguranganSampahService $sampah): array
     {
-        $bulan = $request->validated('bulan') ?? $bulanDefault;
+        $bulan = $request->validated('bulan') ?? PenguranganSampahService::SEMUA_BULAN;
         $versi = Cache::get(PenguranganSampah::PUBLIC_VERSION_CACHE_KEY, '0');
-        $data = Cache::remember('capaiankpi.v3.'.$versi.'.'.($bulan ?? 'terakhir'), now()->addMinutes(10), fn () => $sampah->capaianKpiKelurahan($bulan));
+        $data = Cache::remember('capaiankpi.v3.'.$versi.'.'.$bulan, now()->addMinutes(10), fn () => $sampah->capaianKpiKelurahan($bulan));
 
         $params = [
             'q' => $request->validated('q'),

@@ -28,8 +28,8 @@
         <div class="capaian-field">
             <label class="form-label small mb-1" for="capaianBulan">Bulan</label>
             <select name="bulan" id="capaianBulan" class="form-select form-select-sm">
-                {{-- "Semua Bulan" (default) hanya di landing publik; LaporanPublikRequest menerima 'semua' --}}
-                @if (($publik ?? false) && $bulanList->isNotEmpty())
+                {{-- "Semua Bulan" = default landing & dashboard --}}
+                @if ($bulanList->isNotEmpty())
                     <option value="{{ PenguranganSampahService::SEMUA_BULAN }}" @selected($params['bulan'] === PenguranganSampahService::SEMUA_BULAN)>Semua Bulan</option>
                 @endif
                 @forelse ($bulanList as $bulan)
