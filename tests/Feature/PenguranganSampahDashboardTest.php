@@ -119,7 +119,8 @@ class PenguranganSampahDashboardTest extends TestCase
         Dpl::factory()->create(['kodept' => $this->pt2->npsn]);
         $this->loginAs('pt', ['email' => $this->pt1->npsn]);
         $this->get('home')->assertOk()
-            ->assertSeeInOrder(['Informasi DPL', 'Jumlah DPL', '2 Orang', 'Laporan DPL', 'Informasi Mahasiswa']);
+            ->assertSeeInOrder(['Informasi DPL', 'Jumlah DPL', '2 Orang', 'Laporan DPL', 'Informasi Mahasiswa'])
+            ->assertSee('<div class="col-lg-8 col-12">', false);
     }
 
     public function test_dpl_home_hides_informasi_dpl(): void
@@ -128,7 +129,8 @@ class PenguranganSampahDashboardTest extends TestCase
         Dpl::factory()->create(['email' => $user->email, 'kodept' => $this->pt1->npsn]);
         $this->get('home')->assertOk()->assertViewIs('index-admin')
             ->assertDontSee('Informasi DPL')->assertDontSee('Jumlah DPL')->assertDontSee('Laporan DPL')
-            ->assertSee('Informasi Mahasiswa');
+            ->assertSee('Informasi Mahasiswa')
+            ->assertSee('<div class="col-12">', false)->assertDontSee('border-start', false);
     }
 
     public function test_admin_home_still_shows_jumlah_dpl(): void

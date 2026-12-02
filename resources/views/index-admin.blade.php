@@ -101,7 +101,8 @@
     @endif
 
     <!-- Project Timeline Chart-->
-    <div class="col-lg-8 col-12">
+    {{-- Role DPL: tanpa kartu Informasi DPL, kartu ini lebar penuh --}}
+    <div class="{{ $userRole === 'dpl' ? 'col-12' : 'col-lg-8 col-12' }}">
         <div class="card h-100">
             <div class="row">
                 {{-- <div class="col-md-8 col-12 order-2 order-md-0">
@@ -121,7 +122,7 @@
                         </div>
                     </div>
                 </div> --}}
-                <div class="col-md-4 col-12 border-start">
+                <div class="col-md-4 col-12">
                 <div class="card-header">
                     <div class="d-flex flex-wrap justify-content-between gap-2">
                         <h5 class="mb-1">Informasi Mahasiswa</h5>
