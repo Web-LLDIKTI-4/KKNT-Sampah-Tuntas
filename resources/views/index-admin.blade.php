@@ -54,6 +54,8 @@
                 <p class="mb-0 card-subtitle">Data DPL</p>
             </div>
             <div class="card-body">
+                {{-- Role PT: tanpa Jumlah DPL, hanya Laporan DPL --}}
+                @if ($userRole !== 'pt')
                 <div class="d-flex align-items-center mb-6">
                     <div class="avatar">
                         <div class="avatar-initial bg-label-info rounded">
@@ -65,7 +67,8 @@
                         <small>{{$jumlahdpl}} Orang</small>
                     </div>
                 </div>
-                @if (!in_array($userRole, ['pt', 'kepala', 'pemda']))
+                @endif
+                @if (!in_array($userRole, ['kepala', 'pemda']))
                     <div class="d-flex align-items-center">
                         <div class="avatar">
                             <div class="avatar-initial bg-label-info rounded">

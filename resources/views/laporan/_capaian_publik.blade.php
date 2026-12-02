@@ -1,12 +1,12 @@
 {{-- Capaian Program publik (halaman login): kota/kab -> kecamatan -> kelurahan -> PTS. Navigasi lewat public/js/drilldown.js --}}
 @php
     use App\Models\PenguranganSampah;
+    use App\Services\PenguranganSampahService;
     use Illuminate\Support\Carbon;
     use Illuminate\Support\Facades\Route;
     $num = fn ($v) => number_format($v, 0, ',', '.');
     $klasterOf = fn ($k) => PenguranganSampah::KLASTER[$k] ?? null;
     $persen = fn ($p) => PenguranganSampah::formatPersen($p === null ? null : (float) $p);
-    $namaBulan = $params['bulan'] ? Carbon::parse($params['bulan'].'-01')->translatedFormat('F Y') : null;
     $isDefault = ! $params['kecamatan'] && ! $params['desa'] && ! $params['klaster'];
     // Export Excel menggantikan PNG: landing publik ($publik) & admin (dashboard); kepala, pemda & pt tetap PNG
     $exportRoute = match (true) {
@@ -28,6 +28,10 @@
         <div class="capaian-field">
             <label class="form-label small mb-1" for="capaianBulan">Bulan</label>
             <select name="bulan" id="capaianBulan" class="form-select form-select-sm">
+                {{-- "Semua Bulan" (default) hanya di landing publik; LaporanPublikRequest menerima 'semua' --}}
+                @if (($publik ?? false) && $bulanList->isNotEmpty())
+                    <option value="{{ PenguranganSampahService::SEMUA_BULAN }}" @selected($params['bulan'] === PenguranganSampahService::SEMUA_BULAN)>Semua Bulan</option>
+                @endif
                 @forelse ($bulanList as $bulan)
                     <option value="{{ $bulan }}" @selected($bulan === $params['bulan'])>{{ Carbon::parse($bulan.'-01')->translatedFormat('F Y') }}</option>
                 @empty

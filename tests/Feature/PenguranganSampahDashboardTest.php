@@ -113,6 +113,19 @@ class PenguranganSampahDashboardTest extends TestCase
         $this->get('home')->assertOk()->assertViewHas('jumlahdpl', 2);
     }
 
+    public function test_pt_home_hides_jumlah_dpl(): void
+    {
+        $this->loginAs('pt', ['email' => $this->pt1->npsn]);
+        $this->get('home')->assertOk()->assertDontSee('Jumlah DPL')
+            ->assertSeeInOrder(['Informasi DPL', 'Laporan DPL', 'Informasi Mahasiswa']);
+    }
+
+    public function test_admin_home_still_shows_jumlah_dpl(): void
+    {
+        $this->loginAs('admin');
+        $this->get('home')->assertOk()->assertSeeInOrder(['Jumlah DPL', 'Laporan DPL']);
+    }
+
     public function test_kepala_home_shows_totals_for_all_pt(): void
     {
         $this->isiPendataan();

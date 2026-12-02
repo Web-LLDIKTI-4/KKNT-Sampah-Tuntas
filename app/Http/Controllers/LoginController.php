@@ -38,7 +38,7 @@ class LoginController extends Controller
             'sebaranPtList' => $sebaran->cached(),
             'statusLokasi' => $sebaran->statusLokasi(),
             'statusKetua' => $sebaran->statusKetua(),
-            'laporan' => $this->laporanData($sampah, ['bulan' => null, 'id_kecamatan' => null, 'id_desa' => null, 'klaster' => null]) + ['publik' => true],
+            'laporan' => $this->laporanData($sampah, ['bulan' => PenguranganSampahService::SEMUA_BULAN, 'id_kecamatan' => null, 'id_desa' => null, 'klaster' => null]) + ['publik' => true],
             'panduanList' => $this->getPanduanPublik(),
             'faqList' => $this->getFaqPublik(),
         ] + $this->statistikPublik($rekap));

@@ -24,6 +24,12 @@ class PenguranganSampahService
     // Nilai filter bulan untuk "Semua Bulan"
     public const SEMUA_BULAN = 'semua';
 
+    // Filter bulan untuk query: 'semua' = tanpa filter bulan
+    private static function bulanQuery(?string $bulan): ?string
+    {
+        return $bulan === self::SEMUA_BULAN ? null : $bulan;
+    }
+
     // Memo penempatanData() per kodept
     private array $penempatanData = [];
 
@@ -337,14 +343,14 @@ class PenguranganSampahService
 
     /**
      * Laporan berjenjang: kecamatan per lokasi program -> kelurahan -> PT di kelurahan (basis data pendataan).
-     * Persentase = penurunan timbulan (1 - ΣN / Σ(koef × jiwa)) pada bulan terpilih (default bulan terakhir yang ada datanya).
+     * Persentase = penurunan timbulan (1 - ΣN / Σ(koef × jiwa)) pada bulan terpilih (default bulan terakhir yang ada datanya; 'semua' = semua bulan).
      * Filter: bulan, kodept (PT dikunci), id_kecamatan, id_desa.
      * $totalKeseluruhan: key `total` tidak difilter kecamatan (dipakai versi publik).
      */
     public function drilldown(array $filter, bool $totalKeseluruhan = false): array
     {
         $filter['bulan'] = ($filter['bulan'] ?? null) ?: $this->bulanTerakhir($filter['kodept'] ?? null);
-        $filterSampah = ['bulan' => $filter['bulan'], 'kodept' => $filter['kodept'] ?? null];
+        $filterSampah = ['bulan' => self::bulanQuery($filter['bulan']), 'kodept' => $filter['kodept'] ?? null];
         $idKecamatan = $filter['id_kecamatan'] ?? null;
         $idDesa = $filter['id_desa'] ?? null;
 
@@ -407,9 +413,9 @@ class PenguranganSampahService
         $klaster = $filter['klaster'] ?? null;
         $cocok = fn ($k) => ! $klaster || $k === $klaster;
 
-        $persenLokasi = $bulan ? $this->totalPer('lokasi', ['bulan' => $bulan, 'kodept' => $kodept]) : collect();
+        $persenLokasi = $bulan ? $this->totalPer('lokasi', ['bulan' => self::bulanQuery($bulan), 'kodept' => $kodept]) : collect();
         $persenPt = $bulan && $data['params']['desa']
-            ? $this->totalPer('kodept', ['bulan' => $bulan, 'id_desa' => $data['params']['desa'], 'kodept' => $kodept])
+            ? $this->totalPer('kodept', ['bulan' => self::bulanQuery($bulan), 'id_desa' => $data['params']['desa'], 'kodept' => $kodept])
             : collect();
 
         $data['params']['klaster'] = $klaster;
@@ -431,8 +437,8 @@ class PenguranganSampahService
             ->filter(fn ($r) => $cocok($r->klaster))->values();
 
         $data['kelompok'] = $data['kelompok']->each(function ($r) use ($persenPt, $bulan) {
-            // Detail hanya capaian bulan terpilih; ketua tanpa isian tampil baris kosong (detailPublik)
-            $r->capaian = $r->capaian->filter(fn ($c) => $bulan && str_starts_with((string) $c->bulan, $bulan))->values();
+            // Detail hanya capaian bulan terpilih ('semua' = semua bulan); ketua tanpa isian tampil baris kosong (detailPublik)
+            $r->capaian = $r->capaian->filter(fn ($c) => $bulan === self::SEMUA_BULAN || ($bulan && str_starts_with((string) $c->bulan, $bulan)))->values();
             $r->persen_pt = $persenPt[$r->kodept]->persen_pengurangan ?? null;
             $r->klaster_pt = PenguranganSampah::klaster($r->persen_pt);
         })->filter(fn ($r) => $cocok($r->klaster_pt));
@@ -496,7 +502,7 @@ class PenguranganSampahService
         $data = $this->drilldownPublik(['bulan' => $filter['bulan'] ?? null, 'klaster' => $filter['klaster'] ?? null]);
         $bulan = $data['params']['bulan'];
         $klaster = $data['params']['klaster'];
-        $persenDesa = $bulan ? $this->totalPer('desa', ['bulan' => $bulan]) : collect();
+        $persenDesa = $bulan ? $this->totalPer('desa', ['bulan' => self::bulanQuery($bulan)]) : collect();
 
         // Urutan sama dengan tabel kelurahan di layar (sortByCapaian); groupBy menjaga urutan dalam grup
         $kelurahan = $this->sortByCapaian($this->penempatanData(null)
@@ -509,7 +515,8 @@ class PenguranganSampahService
             ->filter(fn ($r) => ! $klaster || $r->klaster === $klaster)
             ->groupBy('kunci');
 
-        return ['bulan' => $bulan, 'klaster' => $klaster, 'lokasi' => $data['kecamatan'], 'kelurahan' => $kelurahan];
+        // null = semua bulan (judul sheet & nama file)
+        return ['bulan' => self::bulanQuery($bulan), 'klaster' => $klaster, 'lokasi' => $data['kecamatan'], 'kelurahan' => $kelurahan];
     }
 
     /**

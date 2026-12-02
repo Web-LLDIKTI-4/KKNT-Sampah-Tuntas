@@ -18,8 +18,8 @@ class LaporanPublikRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Hanya bulan yang ada datanya, agar kombinasi key cache terbatas
-            'bulan' => ['nullable', 'date_format:Y-m', Rule::in($this->bulanTersedia())],
+            // Hanya 'semua' atau bulan yang ada datanya, agar kombinasi key cache terbatas
+            'bulan' => ['nullable', 'string', Rule::in([PenguranganSampahService::SEMUA_BULAN, ...$this->bulanTersedia()])],
             'kecamatan' => ['nullable', 'string', 'max:36', 'exists:kecamatan,id_kecamatan'],
             'desa' => [
                 'nullable', 'string', 'max:36',
@@ -37,7 +37,8 @@ class LaporanPublikRequest extends FormRequest
     public function filter(): array
     {
         return [
-            'bulan' => $this->validated('bulan'),
+            // Default publik: semua bulan
+            'bulan' => $this->validated('bulan') ?? PenguranganSampahService::SEMUA_BULAN,
             'id_kecamatan' => $this->validated('kecamatan'),
             'id_desa' => $this->validated('desa'),
             'klaster' => $this->validated('klaster'),

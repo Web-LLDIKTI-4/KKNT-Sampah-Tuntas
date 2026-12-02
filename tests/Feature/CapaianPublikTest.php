@@ -238,7 +238,7 @@ class CapaianPublikTest extends TestCase
                 ->assertSeeInOrder($header, false)->assertSeeInOrder($baris, false)
                 ->assertDontSee('Pengurangan Sampah (%)</th>', false)->assertDontSee('>Persentase ', false)->assertDontSee('(G/D)', false)->assertDontSee('(M/N)', false)->assertDontSee('0,36*L', false);
         };
-        $cek($this->get('login/laporan?kecamatan='.$this->d['kecD']->id_kecamatan));
+        $cek($this->get('login/laporan?bulan='.$this->bulan.'&kecamatan='.$this->d['kecD']->id_kecamatan));
         $this->loginAs('admin');
         $cek($this->get('dashboard-pengurangan-sampah?kecamatan='.$this->d['kecD']->id_kecamatan, ['X-Requested-With' => 'XMLHttpRequest']));
 
@@ -343,8 +343,42 @@ class CapaianPublikTest extends TestCase
         // Ketua tanpa isian bulan tsb tetap tampil sebagai baris kosong
         $this->assertNull($kelompok['Univ Tanpa Data']->detail->first()->permasalahan);
 
-        $this->get('login/laporan?kecamatan='.$filter['id_kecamatan'].'&desa='.$filter['id_desa'])->assertOk()
+        $this->get('login/laporan?bulan='.$this->bulan.'&kecamatan='.$filter['id_kecamatan'].'&desa='.$filter['id_desa'])->assertOk()
             ->assertSee('Masalah Bulan Ini')->assertDontSee('Masalah Bulan Lain');
+    }
+
+    public function test_semua_bulan_is_default_and_aggregates_all_months_on_landing_only(): void
+    {
+        // Beta: 5% ($this->bulan) + 45% (2 bulan lalu) -> semua = 1 - 150/200 = 25%
+        $bulanLalu = now()->subMonths(2)->format('Y-m');
+        $this->logSampah($this->d['ketua_merah'], $bulanLalu, 45);
+        CapaianKegiatan::factory()->create(['email' => $this->d['ketua_hijau']->email, 'bulan' => $this->bulan.'-01', 'permasalahan' => 'Masalah Bulan Ini']);
+        CapaianKegiatan::factory()->create(['email' => $this->d['ketua_hijau']->email, 'bulan' => $bulanLalu.'-01', 'permasalahan' => 'Masalah Bulan Lalu']);
+
+        // Service tanpa bulan (dashboard) tetap bulan terakhir berdata
+        $this->assertEquals(5.0, $this->publik()['kecamatan']->keyBy('nama_lokasi')['Kabupaten Beta']->persen);
+
+        $data = $this->publik(['bulan' => PenguranganSampahService::SEMUA_BULAN]);
+        $this->assertSame(PenguranganSampahService::SEMUA_BULAN, $data['params']['bulan']);
+        $this->assertEquals(25.0, $data['kecamatan']->keyBy('nama_lokasi')['Kabupaten Beta']->persen);
+        $this->assertEquals(22.5, $data['total_keseluruhan']->persen_pengurangan);
+
+        $desa = '&kecamatan='.$this->d['kecA']->id_kecamatan.'&desa='.$this->d['desaA']->id_desa;
+        $this->get('login/laporan?bulan=semua'.$desa)->assertOk()
+            ->assertSee('<option value="semua" selected>Semua Bulan</option>', false)
+            ->assertSee('Masalah Bulan Ini')->assertSee('Masalah Bulan Lalu');
+        $this->get('login/laporan?bulan=2000-01')->assertStatus(302);
+        $this->get('login/laporan/export?bulan=semua')->assertOk()->assertDownload('capaian-program-semua.xlsx');
+        $this->assertSame('Capaian Program - Semua Bulan', (new CapaianProgramSheet(app(PenguranganSampahService::class)
+            ->capaianProgram(['bulan' => PenguranganSampahService::SEMUA_BULAN])))->array()[0][0]);
+
+        // Default landing & export publik = semua bulan
+        $this->get('/')->assertOk()->assertSee('<option value="semua" selected>Semua Bulan</option>', false);
+        $this->get('login/laporan')->assertOk()->assertSee('<option value="semua" selected>Semua Bulan</option>', false);
+        $this->get('login/laporan/export')->assertOk()->assertDownload('capaian-program-semua.xlsx');
+        // Dashboard admin belum menerima 'semua' (validasi Y-m), jadi opsinya tidak tampil
+        $this->loginAs('admin');
+        $this->get('dashboard-pengurangan-sampah', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertDontSee('>Semua Bulan</option>', false);
     }
 
     public function test_drilldown_publik_with_kodept_only_contains_that_pt(): void
@@ -1094,7 +1128,7 @@ class CapaianPublikTest extends TestCase
         $this->assertNull($zeta[2]->persen);
 
         // Urutan render sama (header grup lokasi = th, baris kecamatan = td[2])
-        $xpath = $this->xpathOf($this->get('login/laporan')->assertOk()->getContent());
+        $xpath = $this->xpathOf($this->get('login/laporan?bulan='.$this->bulan)->assertOk()->getContent());
         $tabel = $this->findTable($xpath, self::SORT_KECAMATAN);
         $render = array_map(fn ($tr) => $xpath->evaluate('normalize-space((./th[1]|./td[2])[1])', $tr), $this->bodyRows($xpath, $tabel));
         $this->assertSame(['Lokasi Zeta', 'Kec Zulu', 'Kec Able', 'Kec Aaa', 'Kota Alfa', 'Kec Alfa', 'Kabupaten Beta', 'Kec Beta'], $render);
@@ -1110,7 +1144,7 @@ class CapaianPublikTest extends TestCase
         $this->assertEquals([50.0, 30.0, 30.0], $kelurahan->take(3)->pluck('persen')->map(fn ($p) => round((float) $p, 2))->all());
         $this->assertNull($kelurahan[3]->persen);
 
-        $xpath = $this->xpathOf($this->get('login/laporan?kecamatan='.$this->d['kecZulu']->id_kecamatan)->assertOk()->getContent());
+        $xpath = $this->xpathOf($this->get('login/laporan?bulan='.$this->bulan.'&kecamatan='.$this->d['kecZulu']->id_kecamatan)->assertOk()->getContent());
         $tabel = $this->findTable($xpath, self::SORT_KELURAHAN);
         $render = array_map(fn ($tr) => $xpath->evaluate('normalize-space(./td[2])', $tr), $this->bodyRows($xpath, $tabel, '[td[1][@data-sort-no]]'));
         $this->assertSame(['Desa Zenit', 'Desa 2', 'desa 10', 'Desa Akhir'], $render);
