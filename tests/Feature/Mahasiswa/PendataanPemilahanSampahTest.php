@@ -388,6 +388,23 @@ class PendataanPemilahanSampahTest extends TestCase
         $this->assertEquals($max, $data->fresh()->residu_kg);
     }
 
+    public function test_weight_accepts_three_decimals_and_rejects_four(): void
+    {
+        $user = $this->loginAs('mahasiswa');
+        $data = PendataanPemilahanSampah::factory()->create(['email' => $user->email, 'tanggal' => today()->toDateString()]);
+
+        $this->put('pendataanpemilahan/update', $this->payload(['id_pendataan' => $data->id_pendataan, 'organik_kg' => '0.321', 'anorganik_kg' => '0.322', 'residu_kg' => '0.323']))
+            ->assertJson(['success' => true]);
+        $fresh = $data->fresh();
+        $this->assertSame([0.321, 0.322, 0.323], [$fresh->organik_kg, $fresh->anorganik_kg, $fresh->residu_kg]);
+
+        foreach (['organik_kg', 'anorganik_kg', 'residu_kg'] as $field) {
+            $this->put('pendataanpemilahan/update', $this->payload(['id_pendataan' => $data->id_pendataan, $field => '0.3214']))
+                ->assertJsonValidationErrors([$field => 'Maksimal 3 angka di belakang koma.'], 'errors');
+        }
+        $this->assertSame(0.323, $data->fresh()->residu_kg);
+    }
+
     public function test_update_is_not_throttled(): void
     {
         $user = $this->loginAs('mahasiswa');
