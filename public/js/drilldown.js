@@ -14,16 +14,19 @@
  * - Link  : <a href> di dalam [data-filter-links] (sort, pagination) dimuat ulang di host
  * - Klaster: [data-klaster="hijau|kuning|merah"] memilih klaster di select name="klaster"
  * - Event : host memicu 'host:loaded' setelah isinya diganti (dipakai public/js/live-count.js)
+ * - 503   : server sedang menyiapkan data (cache dihitung): dicoba lagi otomatis sesuai Retry-After
  */
 (function ($) {
     'use strict';
 
     var CARI_DELAY = 400;
+    var MAKS_COBA_503 = 6;
 
     // Request sebelumnya di host yang sama dibatalkan agar respons lama tidak menimpa yang baru
-    function muat($host, url, params) {
+    function muat($host, url, params, coba) {
         batal($host);
         $host.css('opacity', 0.5);
+        coba = coba || 0;
         var req = $.get(url, params || {})
             .done(function (html) {
                 $host.html(html).trigger('host:loaded');
@@ -32,7 +35,13 @@
                 if (xhr.statusText === 'abort') {
                     return;
                 }
-                var pesan = xhr.status === 429 ? 'Terlalu banyak permintaan, coba lagi nanti.' : 'Gagal memuat laporan.';
+                if (xhr.status === 503 && coba < MAKS_COBA_503) {
+                    var detik = Math.min(Math.max(parseInt(xhr.getResponseHeader('Retry-After'), 10) || 5, 2), 30);
+                    $host.data('coba', setTimeout(function () { muat($host, url, params, coba + 1); }, detik * 1000));
+                    return;
+                }
+                var pesan = xhr.status === 429 ? 'Terlalu banyak permintaan, coba lagi nanti.'
+                    : (xhr.status === 503 ? 'Data sedang disiapkan, silakan muat ulang beberapa saat lagi.' : 'Gagal memuat laporan.');
                 if (window.toastr) {
                     toastr.error(pesan);
                 }
@@ -46,6 +55,7 @@
     }
 
     function batal($host) {
+        clearTimeout($host.data('coba'));
         var req = $host.data('req');
         if (req) {
             req.abort();
