@@ -158,6 +158,12 @@
         jadwal($host);
     });
 
+    // Jadwal awal tanpa menunggu 'host:loaded': bila muat awal gagal (503/429/timeout) polling tetap mencoba lagi
+    // dan mengganti isi host (struktur berbeda → isi diganti penuh); jadwal() selalu mereset timer lama
+    $(function () {
+        $('[data-live]').each(function () { jadwal($(this)); });
+    });
+
     // Kembali ke tab: langsung ambil data terbaru
     document.addEventListener('visibilitychange', function () {
         if (!document.hidden) {

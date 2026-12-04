@@ -61,6 +61,8 @@ return [
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
+                // Tabel sementara GROUP BY/DISTINCT/sort rekap tetap di memori (bawaan server 16 MB → jatuh ke disk, ±25x lebih lambat)
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_INIT_COMMAND : PDO::MYSQL_ATTR_INIT_COMMAND) => 'SET SESSION tmp_table_size = 268435456, SESSION max_heap_table_size = 268435456',
             ]) : [],
         ],
 
@@ -81,6 +83,8 @@ return [
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
+                // Tabel sementara GROUP BY/DISTINCT/sort rekap tetap di memori (bawaan server 16 MB → jatuh ke disk, ±25x lebih lambat)
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_INIT_COMMAND : PDO::MYSQL_ATTR_INIT_COMMAND) => 'SET SESSION tmp_table_size = 268435456, SESSION max_heap_table_size = 268435456',
             ]) : [],
         ],
 
