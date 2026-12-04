@@ -8,6 +8,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PenguranganSampah extends Model
@@ -47,6 +48,9 @@ class PenguranganSampah extends Model
     // Jeda minimal (detik) antar pergantian versi aktif: banyak simpan beruntun = 1x hitung ulang
     public const VERSION_DEBOUNCE = 30;
 
+    // Generasi salinan stale rememberSampah(); diganti saat reset segera
+    public const STALE_EPOCH_CACHE_KEY = 'login.capaian.stale';
+
     // Key capaian berisi md5 filter, jadi diganti versinya (entry lama kedaluwarsa sendiri).
     // $segera = false: simpan berfrekuensi tinggi (pendataan/capaian) ikut debounce cacheVersion()
     public static function forgetPublicCache(bool $segera = true): void
@@ -54,7 +58,9 @@ class PenguranganSampah extends Model
         Cache::forget(self::PUBLIC_BULAN_CACHE_KEY);
         Cache::forever(self::PUBLIC_VERSION_CACHE_KEY, (string) Str::ulid());
         if ($segera) {
+            // Salinan stale juga tidak dipakai lagi (mis. data orang yang dihapus tidak boleh tampil)
             Cache::forget(self::ACTIVE_VERSION_CACHE_KEY);
+            Cache::forever(self::STALE_EPOCH_CACHE_KEY, (string) Str::ulid());
         }
     }
 
@@ -78,23 +84,68 @@ class PenguranganSampah extends Model
         return $terbaru;
     }
 
+    // Batas waktu (detik) satu query hitung cache di DB: query tidak terus jalan setelah PHP menyerah
+    public const BATAS_QUERY_DETIK = 50;
+
     /**
-     * Cache::remember 10 menit tanpa stampede: saat key kosong hanya 1 request yang menghitung,
-     * request lain menunggu hasilnya. Lock gagal didapat → hitung langsung (tetap benar, hanya lebih berat).
+     * Cache data sampah per versi (cacheVersion) tanpa stampede & tanpa menahan worker PHP-FPM:
+     * saat versi berganti, 1 request menghitung ulang, request lain langsung memakai salinan terakhir (stale).
+     * Belum ada salinan sama sekali (cold start): request lain menunggu maks. 10 detik lalu 503,
+     * TIDAK ikut menghitung (mencegah query berat menumpuk di DB).
+     * $key tanpa versi data sampah (ditambahkan di sini).
      */
-    public static function rememberLocked(string $key, Closure $callback): mixed
+    public static function rememberSampah(string $key, Closure $callback): mixed
     {
-        $hit = Cache::get($key);
+        $versi = self::cacheVersion();
+        $hit = Cache::get($key.'@'.$versi);
         if ($hit !== null) {
             return $hit;
         }
 
-        $remember = fn () => Cache::remember($key, now()->addMinutes(10), $callback);
+        $staleKey = $key.'@stale.'.Cache::get(self::STALE_EPOCH_CACHE_KEY, '0');
+        $hitung = function () use ($key, $versi, $staleKey, $callback) {
+            $nilai = self::denganBatasWaktuQuery($callback);
+            Cache::put($key.'@'.$versi, $nilai, now()->addMinutes(10));
+            Cache::put($staleKey, $nilai, now()->addDay());
+
+            return $nilai;
+        };
+        $lock = Cache::lock('lock.'.$key, self::BATAS_QUERY_DETIK + 10);
+
+        $stale = Cache::get($staleKey);
+        if ($stale !== null) {
+            if (! $lock->get()) {
+                return $stale;
+            }
+            try {
+                return $hitung();
+            } finally {
+                $lock->release();
+            }
+        }
 
         try {
-            return Cache::lock('lock.'.$key, 120)->block(20, $remember);
+            return $lock->block(10, fn () => Cache::get($key.'@'.$versi) ?? $hitung());
         } catch (LockTimeoutException) {
-            return $remember();
+            abort(503, 'Data sedang disiapkan, silakan muat ulang sebentar lagi.', ['Retry-After' => 15]);
+        }
+    }
+
+    // Batasi lama query di sesi DB selama $callback (MariaDB: max_statement_time detik, MySQL: max_execution_time ms)
+    private static function denganBatasWaktuQuery(Closure $callback): mixed
+    {
+        if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            return $callback();
+        }
+
+        $maria = stripos((string) DB::connection()->getPdo()->getAttribute(\PDO::ATTR_SERVER_VERSION), 'mariadb') !== false;
+        [$variabel, $nilai] = $maria ? ['max_statement_time', self::BATAS_QUERY_DETIK] : ['max_execution_time', self::BATAS_QUERY_DETIK * 1000];
+        DB::statement("SET @batas_semula = @@SESSION.{$variabel}, SESSION {$variabel} = {$nilai}");
+
+        try {
+            return $callback();
+        } finally {
+            DB::statement("SET SESSION {$variabel} = @batas_semula");
         }
     }
 

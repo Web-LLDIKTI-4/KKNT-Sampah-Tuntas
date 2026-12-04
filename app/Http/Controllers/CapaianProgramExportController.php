@@ -24,9 +24,7 @@ class CapaianProgramExportController extends Controller
     public function publik(LaporanPublikRequest $request, PenguranganSampahService $sampah)
     {
         $filter = ['bulan' => $request->filter()['bulan'], 'klaster' => $request->validated('klaster')];
-        $key = 'login.capaian-program.v5.'.PenguranganSampah::cacheVersion().'.'.md5(json_encode($filter));
-
-        return $this->unduh(PenguranganSampah::rememberLocked($key, fn () => $sampah->capaianProgram($filter)));
+        return $this->unduh(PenguranganSampah::rememberSampah('login.capaian-program.v6.'.md5(json_encode($filter)), fn () => $sampah->capaianProgram($filter)));
     }
 
     private function unduh(array $data)

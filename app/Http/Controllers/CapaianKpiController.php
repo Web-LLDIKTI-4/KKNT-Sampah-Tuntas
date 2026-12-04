@@ -87,7 +87,7 @@ class CapaianKpiController extends Controller
     private function data(CapaianKpiRequest $request, PenguranganSampahService $sampah): array
     {
         $bulan = $request->validated('bulan') ?? PenguranganSampahService::SEMUA_BULAN;
-        $data = PenguranganSampah::rememberLocked('capaiankpi.v3.'.PenguranganSampah::cacheVersion().'.'.$bulan, fn () => $sampah->capaianKpiKelurahan($bulan));
+        $data = PenguranganSampah::rememberSampah('capaiankpi.v4.'.$bulan, fn () => $sampah->capaianKpiKelurahan($bulan));
 
         $params = [
             'q' => $request->validated('q'),

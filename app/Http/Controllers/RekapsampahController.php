@@ -12,6 +12,7 @@ use App\Models\PenguranganSampah;
 use App\Models\Satuanpendidikan;
 use App\Services\PenguranganSampahService;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -76,11 +77,21 @@ class RekapsampahController extends Controller
         $data = $this->dataUser($request, $sampah);
         $filter = $data['filter'];
         $keyword = trim((string) DataTables::getRequest()->keyword());
+        // Tiap halaman/pencarian di-cache per versi data (query detail berat: window function atas semua log)
+        $key = 'rekapsampah.list.v1.'.md5(json_encode([$filter, request()->integer('start'), request()->integer('length'), $keyword]));
+        $payload = PenguranganSampah::rememberSampah($key, fn () => $this->halamanDataSampah($sampah, $data, $keyword)->getData(true));
+
+        // draw wajib sama dengan request agar DataTables tidak membuang respons
+        return response()->json(['draw' => $request->integer('draw')] + $payload);
+    }
+
+    private function halamanDataSampah(PenguranganSampahService $sampah, array $data, string $keyword): JsonResponse
+    {
         $memo = new WeakMap;
         $hitung = fn (object $r) => $memo[$r] ??= PenguranganSampahService::barisLog($r, $r->koefisien === null ? null : (float) $r->koefisien);
 
         // Total baris dari subtotal ter-cache: hemat 1 COUNT berat per halaman (tanpa cari = filtered sama)
-        $table = DataTables::query($sampah->dataSampahQuery($filter))
+        $table = DataTables::query($sampah->dataSampahQuery($data['filter']))
             ->setTotalRecords((int) $data['subtotal']->sum('jml_log'))
             ->filter(function (Builder $q) use ($keyword) {
                 if ($keyword === '') {
@@ -145,9 +156,9 @@ class RekapsampahController extends Controller
     private function data(array $input, PenguranganSampahService $sampah, ?string $ptScope, bool $mingguan): array
     {
         $scope = $ptScope !== null ? 'pt:'.$ptScope : 'all';
-        $key = 'rekapsampah.v6.'.PenguranganSampah::cacheVersion().'.'.md5($scope.'|'.(int) $mingguan.'|'.json_encode($input));
+        $key = 'rekapsampah.v7.'.md5($scope.'|'.(int) $mingguan.'|'.json_encode($input));
 
-        return PenguranganSampah::rememberLocked($key, function () use ($input, $sampah, $ptScope, $mingguan) {
+        return PenguranganSampah::rememberSampah($key, function () use ($input, $sampah, $ptScope, $mingguan) {
             [$filter, $klasterPt] = $this->filter($input, $sampah, $ptScope);
 
             return [

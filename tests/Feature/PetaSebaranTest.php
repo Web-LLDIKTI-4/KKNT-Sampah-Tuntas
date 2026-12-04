@@ -365,7 +365,8 @@ class PetaSebaranTest extends TestCase
         DB::flushQueryLog();
         DB::enableQueryLog();
         $this->getJson(route('login.peta'))->assertOk()->assertJsonCount(5, 'desa');
-        $this->assertLessThanOrEqual(6, count(DB::getQueryLog()));
+        // +2: SET batas waktu query sesi saat cache dihitung (rememberSampah), bukan per baris
+        $this->assertLessThanOrEqual(8, count(DB::getQueryLog()));
         DB::disableQueryLog();
     }
 

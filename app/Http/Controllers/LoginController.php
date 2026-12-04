@@ -71,9 +71,9 @@ class LoginController extends Controller
     {
         $filter = $request->filter();
 
-        $key = 'login.peta.v7.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.PenguranganSampah::cacheVersion().'.'.$filter['tahun'].'.'.($filter['kodept'] ?? 'all');
+        $key = 'login.peta.v8.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.$filter['tahun'].'.'.($filter['kodept'] ?? 'all');
 
-        return response()->json(PenguranganSampah::rememberLocked($key, fn () => $peta->sebaran($filter)));
+        return response()->json(PenguranganSampah::rememberSampah($key, fn () => $peta->sebaran($filter)));
     }
 
     // Detail peserta per PT untuk modal tab Data Peserta (tidak disamarkan, sesuai keputusan pemilik)

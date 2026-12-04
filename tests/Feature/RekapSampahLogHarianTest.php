@@ -542,19 +542,65 @@ class RekapSampahLogHarianTest extends TestCase
         $this->assertNotSame($terbaru, PenguranganSampah::cacheVersion());
     }
 
-    public function test_remember_locked_hanya_hitung_sekali(): void
+    public function test_remember_sampah_cold_start_tidak_ikut_menghitung_saat_lock_dipegang(): void
+    {
+        Cache::flush();
+        $this->assertTrue(Cache::lock('lock.uji-cold', 120)->get());
+        $dihitung = false;
+
+        try {
+            PenguranganSampah::rememberSampah('uji-cold', function () use (&$dihitung) {
+                $dihitung = true;
+
+                return 1;
+            });
+            $this->fail('Harus 503');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(503, $e->getStatusCode());
+        }
+        $this->assertFalse($dihitung);
+    }
+
+    public function test_remember_sampah_membatasi_waktu_query_lalu_memulihkan(): void
+    {
+        Cache::flush();
+        $semula = DB::selectOne('SELECT @@SESSION.max_execution_time AS v')->v;
+
+        $saatHitung = PenguranganSampah::rememberSampah('uji-batas', fn () => DB::selectOne('SELECT @@SESSION.max_execution_time AS v')->v);
+
+        $this->assertEquals(PenguranganSampah::BATAS_QUERY_DETIK * 1000, $saatHitung);
+        $this->assertEquals($semula, DB::selectOne('SELECT @@SESSION.max_execution_time AS v')->v);
+    }
+
+    public function test_remember_sampah_hitung_sekali_dan_pakai_salinan_lama_saat_dihitung_ulang(): void
     {
         Cache::flush();
         $hitung = 0;
         $fn = function () use (&$hitung) {
-            $hitung++;
-
-            return ['data' => 1];
+            return ['ke' => ++$hitung];
         };
 
-        $this->assertSame(['data' => 1], PenguranganSampah::rememberLocked('uji.locked', $fn));
-        $this->assertSame(['data' => 1], PenguranganSampah::rememberLocked('uji.locked', $fn));
+        $this->assertSame(['ke' => 1], PenguranganSampah::rememberSampah('uji', $fn));
+        $this->assertSame(['ke' => 1], PenguranganSampah::rememberSampah('uji', $fn));
         $this->assertSame(1, $hitung);
+
+        // Versi berganti & request lain sedang menghitung (lock dipegang): langsung salinan lama, tanpa menunggu
+        PenguranganSampah::forgetPublicCache(segera: false);
+        $this->travel(PenguranganSampah::VERSION_DEBOUNCE)->seconds();
+        $lock = Cache::lock('lock.uji', 120);
+        $this->assertTrue($lock->get());
+        $this->assertSame(['ke' => 1], PenguranganSampah::rememberSampah('uji', $fn));
+        $this->assertSame(1, $hitung);
+
+        // Lock lepas: 1 request menghitung versi baru
+        $lock->release();
+        $this->assertSame(['ke' => 2], PenguranganSampah::rememberSampah('uji', $fn));
+
+        // Reset segera (mis. hapus orang): generasi salinan lama berganti, salinan lama tidak terbaca lagi
+        $this->assertTrue(Cache::has('uji@stale.'.Cache::get(PenguranganSampah::STALE_EPOCH_CACHE_KEY, '0')));
+        PenguranganSampah::forgetPublicCache();
+        $this->assertFalse(Cache::has('uji@stale.'.Cache::get(PenguranganSampah::STALE_EPOCH_CACHE_KEY, '0')));
+        $this->assertSame(['ke' => 3], PenguranganSampah::rememberSampah('uji', $fn));
     }
 
     public function test_helper_persen_klaster_capaian(): void

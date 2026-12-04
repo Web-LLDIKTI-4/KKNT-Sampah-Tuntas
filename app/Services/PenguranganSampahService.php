@@ -166,13 +166,15 @@ class PenguranganSampahService
      * jml_rumah_memilah = 1 di baris yang sama bila rumah itu memilah di bulan tsb), dihitung dalam set terfilter.
      * Urut: lokasi program → bulan terbaru → tanggal → kecamatan → desa → id (stabil untuk paging/lazy).
      */
-    public function dataSampahQuery(array $filter): Builder
+    public function dataSampahQuery(array $filter, bool $detail = true): Builder
     {
         $log = $this->query($filter)
             ->leftJoin('lokasi_program as lp', 'lp.id', '=', 's.location_program')
             ->selectRaw('s.id_pendataan, s.location_program as lokasi_id, lp.nama_lokasi, lp.koefisien_timbulan_sampah as koefisien')
-            ->selectRaw('s.bulan, FLOOR((DAY(s.tanggal) - 1) / 7) + 1 as minggu, s.tanggal, kc.kecamatan, d.desa')
-            ->selectRaw('s.nama_kepala_keluarga, s.alamat_rumah, s.jiwa, s.organik_kg, s.anorganik_kg, s.residu_kg');
+            ->selectRaw('s.bulan, FLOOR((DAY(s.tanggal) - 1) / 7) + 1 as minggu, s.tanggal')
+            ->selectRaw('s.jiwa, s.organik_kg, s.anorganik_kg, s.residu_kg')
+            // Kolom teks hanya untuk tabel/export detail; subtotal tidak ikut menyortir teks panjang
+            ->when($detail, fn (Builder $q) => $q->selectRaw('kc.kecamatan, d.desa, s.nama_kepala_keluarga, s.alamat_rumah'));
 
         if ($this->supportsWindowFunction()) {
             // 1x scan: log pertama per rumah = ROW_NUMBER 1 (urut tanggal → created_at, NULL terakhir → id)
@@ -191,9 +193,12 @@ class PenguranganSampahService
         }
 
         // Dibungkus agar filter pencarian (kolom x.*) tidak mengubah flag rumah yang dihitung di set terfilter
-        return DB::query()->fromSub($log, 'x')
-            ->orderByRaw('x.nama_lokasi IS NULL')->orderBy('x.nama_lokasi')->orderBy('x.lokasi_id')
-            ->orderByDesc('x.bulan')->orderBy('x.tanggal')->orderBy('x.kecamatan')->orderBy('x.desa')->orderBy('x.id_pendataan');
+        $query = DB::query()->fromSub($log, 'x');
+
+        return $detail
+            ? $query->orderByRaw('x.nama_lokasi IS NULL')->orderBy('x.nama_lokasi')->orderBy('x.lokasi_id')
+                ->orderByDesc('x.bulan')->orderBy('x.tanggal')->orderBy('x.kecamatan')->orderBy('x.desa')->orderBy('x.id_pendataan')
+            : $query;
     }
 
     /**
@@ -201,7 +206,7 @@ class PenguranganSampahService
      */
     public function dataSampahSubtotal(array $filter, bool $mingguan): Collection
     {
-        $rows = DB::query()->fromSub($this->dataSampahQuery($filter)->reorder(), 'x')
+        $rows = DB::query()->fromSub($this->dataSampahQuery($filter, false), 'x')
             ->groupBy('x.lokasi_id', 'x.nama_lokasi', 'x.koefisien', 'x.bulan', 'x.minggu')
             ->selectRaw('x.lokasi_id, x.nama_lokasi, x.koefisien, x.bulan, x.minggu')
             ->selectRaw('COUNT(*) as jml_log, SUM(x.is_pertama) as jml_rumah, SUM(x.is_memilah) as jml_rumah_memilah')
@@ -494,9 +499,9 @@ class PenguranganSampahService
     {
         $filter = ['bulan' => $filter['bulan'] ?? null, 'id_kecamatan' => $filter['id_kecamatan'] ?? null, 'id_desa' => $filter['id_desa'] ?? null,
             'klaster' => $filter['klaster'] ?? null, 'kodept' => $filter['kodept'] ?? null];
-        $versi = PenguranganSampah::cacheVersion().'.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1);
+        $key = 'login.capaian.v11.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.md5(json_encode($filter));
 
-        return PenguranganSampah::rememberLocked('login.capaian.v10.'.$versi.'.'.md5(json_encode($filter)), fn () => $this->drilldownPublik($filter));
+        return PenguranganSampah::rememberSampah($key, fn () => $this->drilldownPublik($filter));
     }
 
     // Baris detail PTS: 1 per capaian (+ nama & kontak pengisi), plus 1 baris kosong untuk ketua yang belum mengisi

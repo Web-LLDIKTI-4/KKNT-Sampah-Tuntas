@@ -25,8 +25,8 @@ class PenguranganSampahDashboardController extends Controller
         $filterRekap = ['bulan' => $laporan['params']['bulan'], 'kodept' => $filter['kodept']];
 
         // Versi peta ikut: ringkasan mahasiswa/DPL berubah saat penempatan disimpan
-        $key = 'dashboard-sampah.v1.'.PenguranganSampah::cacheVersion().'.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.md5(json_encode($filterRekap));
-        $data = PenguranganSampah::rememberLocked($key, fn () => [
+        $key = 'dashboard-sampah.v2.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.md5(json_encode($filterRekap));
+        $data = PenguranganSampah::rememberSampah($key, fn () => [
             'summary' => $rekap->summary(['kodept' => $filter['kodept']]),
             'rekap' => $sampah->rekapLldikti($filterRekap),
             'total' => $sampah->total($filterRekap),
