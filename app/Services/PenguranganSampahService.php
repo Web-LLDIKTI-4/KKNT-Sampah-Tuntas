@@ -34,9 +34,6 @@ class PenguranganSampahService
     // Memo penempatanData() per kodept
     private array $penempatanData = [];
 
-    // Memo dukungan window function di server DB
-    private ?bool $windowFunction = null;
-
     public function desaKetua(string $email): ?string
     {
         $pj = Pjdesa::with('mahasiswa')->where('email', $email)->first();
@@ -166,56 +163,53 @@ class PenguranganSampahService
      * jml_rumah_memilah = 1 di baris yang sama bila rumah itu memilah di bulan tsb), dihitung dalam set terfilter.
      * Urut: lokasi program → bulan terbaru → tanggal → kecamatan → desa → id (stabil untuk paging/lazy).
      */
-    public function dataSampahQuery(array $filter, bool $detail = true): Builder
+    public function dataSampahQuery(array $filter): Builder
     {
-        $log = $this->query($filter)
-            ->leftJoin('lokasi_program as lp', 'lp.id', '=', 's.location_program')
-            ->selectRaw('s.id_pendataan, s.location_program as lokasi_id, lp.nama_lokasi, lp.koefisien_timbulan_sampah as koefisien')
-            ->selectRaw('s.bulan, FLOOR((DAY(s.tanggal) - 1) / 7) + 1 as minggu, s.tanggal')
-            ->selectRaw('s.jiwa, s.organik_kg, s.anorganik_kg, s.residu_kg')
-            // Kolom teks hanya untuk tabel/export detail; subtotal tidak ikut menyortir teks panjang
-            ->when($detail, fn (Builder $q) => $q->selectRaw('kc.kecamatan, d.desa, s.nama_kepala_keluarga, s.alamat_rumah'));
-
-        if ($this->supportsWindowFunction()) {
-            // 1x scan: log pertama per rumah = ROW_NUMBER 1 (urut tanggal → created_at, NULL terakhir → id)
-            $pertama = 'ROW_NUMBER() OVER (PARTITION BY s.rumah ORDER BY s.tanggal, s.created_at IS NULL, s.created_at, s.id_pendataan) = 1';
-            $log->selectRaw("CASE WHEN {$pertama} THEN 1 ELSE 0 END as is_pertama")
-                ->selectRaw("CASE WHEN {$pertama} AND MAX(s.memilah) OVER (PARTITION BY s.rumah) = 1 THEN 1 ELSE 0 END as is_memilah");
-        } else {
-            // Tanpa window function: log pertama = MIN(sort key) per kunci rumah
-            $urut = "CONCAT(s.tanggal, '|', COALESCE(s.created_at, ''), '|', s.id_pendataan)";
-            $rumah = $this->query($filter)
-                ->groupBy('s.rumah')
-                ->selectRaw("s.rumah, MIN({$urut}) as pertama, MAX(s.memilah) as memilah");
-            $log->joinSub($rumah, 'r', 'r.rumah', '=', 's.rumah')
-                ->selectRaw("CASE WHEN r.pertama = {$urut} THEN 1 ELSE 0 END as is_pertama")
-                ->selectRaw("CASE WHEN r.pertama = {$urut} AND r.memilah = 1 THEN 1 ELSE 0 END as is_memilah");
-        }
+        // Log pertama tiap rumah lewat GROUP BY + join id (tanpa window function: sangat lambat di MariaDB untuk set besar)
+        $rumah = $this->rumahPertama($filter)
+            ->selectRaw("SUBSTRING_INDEX(SUBSTRING_INDEX(MIN({$this->urutLog()}), '|', -2), '|', 1) as id_pertama");
+        $log = $this->logSampah($filter)
+            ->selectRaw('kc.kecamatan, d.desa, s.nama_kepala_keluarga, s.alamat_rumah')
+            ->leftJoinSub($rumah, 'r', 'r.id_pertama', '=', 's.id_pendataan')
+            ->selectRaw('CASE WHEN r.id_pertama IS NULL THEN 0 ELSE 1 END as is_pertama')
+            ->selectRaw('CASE WHEN r.memilah = 1 THEN 1 ELSE 0 END as is_memilah');
 
         // Dibungkus agar filter pencarian (kolom x.*) tidak mengubah flag rumah yang dihitung di set terfilter
-        $query = DB::query()->fromSub($log, 'x');
-
-        return $detail
-            ? $query->orderByRaw('x.nama_lokasi IS NULL')->orderBy('x.nama_lokasi')->orderBy('x.lokasi_id')
-                ->orderByDesc('x.bulan')->orderBy('x.tanggal')->orderBy('x.kecamatan')->orderBy('x.desa')->orderBy('x.id_pendataan')
-            : $query;
+        return DB::query()->fromSub($log, 'x')
+            ->orderByRaw('x.nama_lokasi IS NULL')->orderBy('x.nama_lokasi')->orderBy('x.lokasi_id')
+            ->orderByDesc('x.bulan')->orderBy('x.tanggal')->orderBy('x.kecamatan')->orderBy('x.desa')->orderBy('x.id_pendataan');
     }
 
     /**
      * Subtotal Data Sampah (Σ baris dataSampahQuery): lokasi → bulan (terbaru dulu) → minggu (hanya $mingguan).
+     * Dua GROUP BY tanpa join antar-log: angka log per grup, lalu rumah dihitung di grup log pertamanya.
      */
     public function dataSampahSubtotal(array $filter, bool $mingguan): Collection
     {
-        $rows = DB::query()->fromSub($this->dataSampahQuery($filter, false), 'x')
+        $rows = DB::query()->fromSub($this->logSampah($filter), 'x')
             ->groupBy('x.lokasi_id', 'x.nama_lokasi', 'x.koefisien', 'x.bulan', 'x.minggu')
-            ->selectRaw('x.lokasi_id, x.nama_lokasi, x.koefisien, x.bulan, x.minggu')
-            ->selectRaw('COUNT(*) as jml_log, SUM(x.is_pertama) as jml_rumah, SUM(x.is_memilah) as jml_rumah_memilah')
+            ->selectRaw('x.lokasi_id, x.nama_lokasi, x.koefisien, x.bulan, x.minggu, COUNT(*) as jml_log')
             ->selectRaw('COALESCE(SUM(x.organik_kg), 0) as organik, COALESCE(SUM(x.anorganik_kg), 0) as anorganik, COALESCE(SUM(x.residu_kg), 0) as residu')
             ->selectRaw('COALESCE(SUM(x.jiwa), 0) as jiwa')
             ->selectRaw('COALESCE(SUM(CASE WHEN x.jiwa > 0 THEN '.self::dihasilkanSql('x').' END), 0) as dihasilkan_berjiwa')
             ->orderByRaw('x.nama_lokasi IS NULL')->orderBy('x.nama_lokasi')->orderBy('x.lokasi_id')
             ->orderByDesc('x.bulan')->orderBy('x.minggu')
             ->get();
+
+        // Urut log: tanggal|created_at NULL?|created_at|id|lokasi → bagian awal = tanggal, akhir = lokasi log pertama
+        $rumah = DB::query()->fromSub($this->rumahPertama($filter)->selectRaw("MIN({$this->urutLog()}) as pertama"), 'r')
+            ->selectRaw("NULLIF(SUBSTRING_INDEX(r.pertama, '|', -1), '') as lokasi_id")
+            ->selectRaw("DATE_FORMAT(LEFT(r.pertama, 10), '%Y-%m-01') as bulan, FLOOR((DAY(LEFT(r.pertama, 10)) - 1) / 7) + 1 as minggu")
+            ->selectRaw('COUNT(*) as jml_rumah, SUM(CASE WHEN r.memilah = 1 THEN 1 ELSE 0 END) as jml_rumah_memilah')
+            ->groupBy('lokasi_id', 'bulan', 'minggu')
+            ->get()
+            ->keyBy(fn ($r) => self::kunciSubtotal($r));
+
+        foreach ($rows as $r) {
+            $hit = $rumah[self::kunciSubtotal($r)] ?? null;
+            $r->jml_rumah = (int) ($hit->jml_rumah ?? 0);
+            $r->jml_rumah_memilah = (int) ($hit->jml_rumah_memilah ?? 0);
+        }
 
         return $rows->groupBy(fn ($r) => (string) $r->lokasi_id)->map(function (Collection $perLokasi) use ($mingguan) {
             $first = $perLokasi->first();
@@ -240,6 +234,33 @@ class PenguranganSampahService
                 ])->values(),
             ];
         })->values();
+    }
+
+    // Kolom per log tanpa flag rumah (dasar detail & subtotal)
+    private function logSampah(array $filter): Builder
+    {
+        return $this->query($filter)
+            ->leftJoin('lokasi_program as lp', 'lp.id', '=', 's.location_program')
+            ->selectRaw('s.id_pendataan, s.location_program as lokasi_id, lp.nama_lokasi, lp.koefisien_timbulan_sampah as koefisien')
+            ->selectRaw('s.bulan, FLOOR((DAY(s.tanggal) - 1) / 7) + 1 as minggu, s.tanggal')
+            ->selectRaw('s.jiwa, s.organik_kg, s.anorganik_kg, s.residu_kg');
+    }
+
+    // 1 baris per kunci rumah (set terfilter): memilah bila salah satu log memilah
+    private function rumahPertama(array $filter): Builder
+    {
+        return $this->query($filter)->groupBy('s.rumah')->selectRaw('MAX(s.memilah) as memilah');
+    }
+
+    // Urutan log pertama per rumah: tanggal → created_at (NULL terakhir) → id; panjang tetap agar MIN() = urutan
+    private function urutLog(): string
+    {
+        return "CONCAT(s.tanggal, '|', s.created_at IS NULL, '|', COALESCE(s.created_at, ''), '|', s.id_pendataan, '|', COALESCE(s.location_program, ''))";
+    }
+
+    private static function kunciSubtotal(object $r): string
+    {
+        return ($r->lokasi_id ?? '').'|'.substr((string) $r->bulan, 0, 7).'|'.(int) $r->minggu;
     }
 
     // Kolom hitung satu baris log (H, M, N, O, P); null = tampil "-"
@@ -875,22 +896,6 @@ class PenguranganSampahService
             ->when($filter['lokasi'] ?? null, fn (Builder $q, $v) => $q->where('lm.location_program', $v))
             // Daftar PT hasil pilihan klaster; daftar kosong = tidak ada data
             ->when(array_key_exists('kodept_in', $filter), fn (Builder $q) => $q->whereIn('lm.kodept', $filter['kodept_in']));
-    }
-
-    // Window function (ROW_NUMBER/MAX OVER) tersedia di MySQL >= 8.0 dan MariaDB >= 10.2
-    private function supportsWindowFunction(): bool
-    {
-        return $this->windowFunction ??= (function (): bool {
-            if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
-                return false;
-            }
-            $raw = preg_replace('/^5\.5\.5-/', '', (string) DB::connection()->getPdo()->getAttribute(\PDO::ATTR_SERVER_VERSION));
-            if (! preg_match('/\d+\.\d+\.\d+/', $raw, $m)) {
-                return false;
-            }
-
-            return version_compare($m[0], stripos($raw, 'mariadb') !== false ? '10.2.0' : '8.0.0', '>=');
-        })();
     }
 
     private function withJumlah(Builder $query): Builder
