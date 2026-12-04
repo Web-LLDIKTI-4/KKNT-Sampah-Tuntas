@@ -833,8 +833,9 @@ class PenguranganSampahService
             ->selectRaw("p.email, lm.kodept, lm.location_program, ml.id_desa, p.tanggal, DATE_FORMAT(p.tanggal, '%Y-%m-01') as bulan, p.memilah, p.organik_kg, p.anorganik_kg, p.residu_kg")
             ->selectRaw('p.id_pendataan, p.created_at, p.nama_kepala_keluarga, p.alamat_rumah, p.jumlah_anggota_keluarga as jiwa')
             // MD5: kunci pendek agar join/distinct kunci rumah tidak membandingkan string panjang
-            // alamat_key: kolom generated (alamat lowercase alfanumerik), tidak dihitung ulang per query
-            ->selectRaw("MD5(CONCAT_WS('|', ml.id_desa, DATE_FORMAT(p.tanggal, '%Y-%m'), p.alamat_key)) as rumah");
+            // alamat_key: kolom generated (alamat lowercase alfanumerik), tidak dihitung ulang per query.
+            // Biner 16 byte (bukan teks hex 128 byte utf8mb4): tabel sementara GROUP BY/DISTINCT tetap muat di memori
+            ->selectRaw("UNHEX(MD5(CONCAT_WS('|', ml.id_desa, DATE_FORMAT(p.tanggal, '%Y-%m'), p.alamat_key))) as rumah");
 
         return DB::query()->fromSub($log, 's')
             ->join('desa as d', 'd.id_desa', '=', 's.id_desa')

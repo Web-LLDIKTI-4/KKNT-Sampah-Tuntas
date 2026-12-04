@@ -570,6 +570,12 @@ class RekapSampahLogHarianTest extends TestCase
 
         $this->assertEquals(PenguranganSampah::BATAS_QUERY_DETIK * 1000, $saatHitung);
         $this->assertEquals($semula, DB::selectOne('SELECT @@SESSION.max_execution_time AS v')->v);
+
+        // Tabel sementara di memori dinaikkan selama hitung, lalu dipulihkan
+        $tmpSemula = DB::selectOne('SELECT @@SESSION.tmp_table_size AS v')->v;
+        $tmpSaatHitung = PenguranganSampah::rememberSampah('uji-tmp', fn () => DB::selectOne('SELECT @@SESSION.tmp_table_size AS v')->v);
+        $this->assertEquals(PenguranganSampah::TMP_TABLE_BYTES, $tmpSaatHitung);
+        $this->assertEquals($tmpSemula, DB::selectOne('SELECT @@SESSION.tmp_table_size AS v')->v);
     }
 
     public function test_remember_sampah_hitung_sekali_dan_pakai_salinan_lama_saat_dihitung_ulang(): void

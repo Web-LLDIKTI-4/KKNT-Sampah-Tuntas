@@ -131,7 +131,13 @@ class PenguranganSampah extends Model
         }
     }
 
-    // Batasi lama query di sesi DB selama $callback (MariaDB: max_statement_time detik, MySQL: max_execution_time ms)
+    // Tabel sementara GROUP BY/COUNT(DISTINCT) rekap di memori; bawaan 16 MB membuatnya jatuh ke disk (±25x lebih lambat)
+    public const TMP_TABLE_BYTES = 268435456;
+
+    /**
+     * Setelan sesi DB selama $callback, lalu dipulihkan: batas lama query (MariaDB max_statement_time detik,
+     * MySQL max_execution_time ms) dan batas tabel sementara di memori.
+     */
     private static function denganBatasWaktuQuery(Closure $callback): mixed
     {
         if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
@@ -140,12 +146,14 @@ class PenguranganSampah extends Model
 
         $maria = stripos((string) DB::connection()->getPdo()->getAttribute(\PDO::ATTR_SERVER_VERSION), 'mariadb') !== false;
         [$variabel, $nilai] = $maria ? ['max_statement_time', self::BATAS_QUERY_DETIK] : ['max_execution_time', self::BATAS_QUERY_DETIK * 1000];
-        DB::statement("SET @batas_semula = @@SESSION.{$variabel}, SESSION {$variabel} = {$nilai}");
+        $tmp = self::TMP_TABLE_BYTES;
+        DB::statement("SET @rekap_waktu = @@SESSION.{$variabel}, @rekap_tmp = @@SESSION.tmp_table_size, @rekap_heap = @@SESSION.max_heap_table_size,"
+            ." SESSION {$variabel} = {$nilai}, SESSION tmp_table_size = {$tmp}, SESSION max_heap_table_size = {$tmp}");
 
         try {
             return $callback();
         } finally {
-            DB::statement("SET SESSION {$variabel} = @batas_semula");
+            DB::statement("SET SESSION {$variabel} = @rekap_waktu, SESSION tmp_table_size = @rekap_tmp, SESSION max_heap_table_size = @rekap_heap");
         }
     }
 
