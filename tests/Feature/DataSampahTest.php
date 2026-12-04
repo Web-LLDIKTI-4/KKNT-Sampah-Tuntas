@@ -132,6 +132,10 @@ class DataSampahTest extends TestCase
         // Search hanya nama KK / alamat / desa
         $this->assertCount(1, $this->rows(['search' => ['value' => 'Jl. Lain']]));
         $this->assertCount(2, $this->rows(['search' => ['value' => 'Desa Json']]));
+        // Total dari subtotal ter-cache, filtered tetap dihitung saat cari; flag rumah tidak berubah oleh pencarian
+        $cari = $this->list(['search' => ['value' => 'Jl. Lain']])->json();
+        $this->assertSame([2, 1], [$cari['recordsTotal'], $cari['recordsFiltered']]);
+        $this->assertSame(1, $cari['data'][0]['jml_rumah']);
     }
 
     public function test_listdataserver_hanya_ajax_dan_role_terbatas(): void

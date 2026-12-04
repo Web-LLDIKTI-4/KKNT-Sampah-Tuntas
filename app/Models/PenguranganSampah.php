@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\OwnedByEmail;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -39,11 +41,61 @@ class PenguranganSampah extends Model
         static::deleted(fn () => self::forgetPublicCache());
     }
 
-    // Key capaian berisi md5 filter, jadi diganti versinya (entry lama kedaluwarsa sendiri)
-    public static function forgetPublicCache(): void
+    // Versi yang sedang dipakai key cache: ['ver' => versi, 'at' => timestamp mulai dipakai]
+    public const ACTIVE_VERSION_CACHE_KEY = 'login.capaian.ver.aktif';
+
+    // Jeda minimal (detik) antar pergantian versi aktif: banyak simpan beruntun = 1x hitung ulang
+    public const VERSION_DEBOUNCE = 30;
+
+    // Key capaian berisi md5 filter, jadi diganti versinya (entry lama kedaluwarsa sendiri).
+    // $segera = false: simpan berfrekuensi tinggi (pendataan/capaian) ikut debounce cacheVersion()
+    public static function forgetPublicCache(bool $segera = true): void
     {
         Cache::forget(self::PUBLIC_BULAN_CACHE_KEY);
         Cache::forever(self::PUBLIC_VERSION_CACHE_KEY, (string) Str::ulid());
+        if ($segera) {
+            Cache::forget(self::ACTIVE_VERSION_CACHE_KEY);
+        }
+    }
+
+    /**
+     * Versi data sampah untuk key cache. Ribuan mahasiswa menyimpan pendataan tiap menit; bila key ikut
+     * setiap simpan, cache tak pernah kena. Versi terbaru diadopsi paling cepat tiap VERSION_DEBOUNCE detik
+     * (data publik/rekap tertinggal maksimal ±30 detik).
+     */
+    public static function cacheVersion(): string
+    {
+        $terbaru = (string) Cache::get(self::PUBLIC_VERSION_CACHE_KEY, '0');
+        $aktif = Cache::get(self::ACTIVE_VERSION_CACHE_KEY);
+        $sekarang = now()->getTimestamp();
+
+        if (is_array($aktif) && ($aktif['ver'] === $terbaru || $sekarang - $aktif['at'] < self::VERSION_DEBOUNCE)) {
+            return $aktif['ver'];
+        }
+
+        Cache::forever(self::ACTIVE_VERSION_CACHE_KEY, ['ver' => $terbaru, 'at' => $sekarang]);
+
+        return $terbaru;
+    }
+
+    /**
+     * Cache::remember 10 menit tanpa stampede: saat key kosong hanya 1 request yang menghitung,
+     * request lain menunggu hasilnya. Lock gagal didapat → hitung langsung (tetap benar, hanya lebih berat).
+     */
+    public static function rememberLocked(string $key, Closure $callback): mixed
+    {
+        $hit = Cache::get($key);
+        if ($hit !== null) {
+            return $hit;
+        }
+
+        $remember = fn () => Cache::remember($key, now()->addMinutes(10), $callback);
+
+        try {
+            return Cache::lock('lock.'.$key, 120)->block(20, $remember);
+        } catch (LockTimeoutException) {
+            return $remember();
+        }
     }
 
     // Target pengurangan sampah terpenuhi bila persentase pengurangan sampah per bulan minimal 20%

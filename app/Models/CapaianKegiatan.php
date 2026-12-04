@@ -18,8 +18,8 @@ class CapaianKegiatan extends Model
     // Persen tuntas di halaman publik dihitung dari capaian; cache publik ikut direset
     protected static function booted(): void
     {
-        static::saved(fn () => PenguranganSampah::forgetPublicCache());
-        static::deleted(fn () => PenguranganSampah::forgetPublicCache());
+        static::saved(fn () => PenguranganSampah::forgetPublicCache(segera: false));
+        static::deleted(fn () => PenguranganSampah::forgetPublicCache(segera: false));
     }
 
     // Badge berwarna tindak lanjut; status tidak dikenal dianggap Belum

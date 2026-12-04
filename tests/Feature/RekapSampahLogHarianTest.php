@@ -17,6 +17,7 @@ use App\Services\PenguranganSampahService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Excel as ExcelType;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -262,10 +263,13 @@ class RekapSampahLogHarianTest extends TestCase
         $this->assertEquals(10.0, $r->organik);
         $this->assertSame(1, app(PenguranganSampahService::class)->total(['bulan' => null])->jml_rumah);
 
-        // Fallback DB tanpa REGEXP_REPLACE memberi hasil sama
-        $fallback = app(PenguranganSampahService::class);
-        (new \ReflectionProperty($fallback, 'regexpReplace'))->setValue($fallback, false);
-        $this->assertSame(1, $fallback->total(['bulan' => null])->jml_rumah);
+        // Kolom generated alamat_key; fallback DB tanpa REGEXP_REPLACE memberi kunci sama
+        $this->assertSame(['jlmerdeka1'], DB::table('pendataan_pemilahan_sampah')->distinct()->pluck('alamat_key')->all());
+        $migrasi = require database_path('migrations/2026_12_04_000001_add_alamat_key_to_pendataan_pemilahan_sampah_table.php');
+        foreach (['Jl. Merdeka 1', 'JL MERDEKA, 1', 'jl-merdeka/1', '(Jl. Merdeka) #1'] as $alamat) {
+            $kunci = fn (bool $regexp) => DB::selectOne('SELECT '.$migrasi->ekspresi($regexp).' as k FROM (SELECT ? as alamat_rumah) t', [$alamat])->k;
+            $this->assertSame($kunci(true), $kunci(false));
+        }
     }
 
     public function test_simpan_log_harian_rumah_identik_dua_kali_tidak_diblok(): void
@@ -514,7 +518,43 @@ class RekapSampahLogHarianTest extends TestCase
         $this->get('/')->assertOk()->assertDontSee('30,00%');
         // Penurunan timbulan 1 - 70 / (1 × 100) = 30%
         $this->log($ketua, ['tanggal' => now()->format('Y-m').'-01', 'jumlah_anggota_keluarga' => 100, 'organik_kg' => 0, 'anorganik_kg' => 0, 'residu_kg' => 70]);
+        // Simpan pendataan di-debounce: cache lama dipakai sampai jeda VERSION_DEBOUNCE lewat
+        $this->get('/')->assertOk()->assertDontSee('30,00%');
+        $this->travel(PenguranganSampah::VERSION_DEBOUNCE)->seconds();
         $this->get('/')->assertOk()->assertSee('Kec Publik')->assertSee('30,00%');
+    }
+
+    public function test_cache_versi_debounce_dan_reset_segera(): void
+    {
+        Cache::flush();
+        $awal = PenguranganSampah::cacheVersion();
+
+        // Banyak simpan beruntun: versi aktif tetap sampai jeda lewat, lalu ikut versi terbaru
+        PenguranganSampah::forgetPublicCache(segera: false);
+        PenguranganSampah::forgetPublicCache(segera: false);
+        $this->assertSame($awal, PenguranganSampah::cacheVersion());
+        $this->travel(PenguranganSampah::VERSION_DEBOUNCE)->seconds();
+        $terbaru = Cache::get(PenguranganSampah::PUBLIC_VERSION_CACHE_KEY);
+        $this->assertSame($terbaru, PenguranganSampah::cacheVersion());
+
+        // Reset eksplisit (admin/seeder) langsung berlaku
+        PenguranganSampah::forgetPublicCache();
+        $this->assertNotSame($terbaru, PenguranganSampah::cacheVersion());
+    }
+
+    public function test_remember_locked_hanya_hitung_sekali(): void
+    {
+        Cache::flush();
+        $hitung = 0;
+        $fn = function () use (&$hitung) {
+            $hitung++;
+
+            return ['data' => 1];
+        };
+
+        $this->assertSame(['data' => 1], PenguranganSampah::rememberLocked('uji.locked', $fn));
+        $this->assertSame(['data' => 1], PenguranganSampah::rememberLocked('uji.locked', $fn));
+        $this->assertSame(1, $hitung);
     }
 
     public function test_helper_persen_klaster_capaian(): void

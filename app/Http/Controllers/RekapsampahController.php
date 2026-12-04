@@ -73,20 +73,23 @@ class RekapsampahController extends Controller
     {
         abort_unless($request->ajax(), 404);
         $this->sanitizeDataTablesInput();
-        $filter = $this->dataUser($request, $sampah)['filter'];
+        $data = $this->dataUser($request, $sampah);
+        $filter = $data['filter'];
         $keyword = trim((string) DataTables::getRequest()->keyword());
         $memo = new WeakMap;
         $hitung = fn (object $r) => $memo[$r] ??= PenguranganSampahService::barisLog($r, $r->koefisien === null ? null : (float) $r->koefisien);
 
+        // Total baris dari subtotal ter-cache: hemat 1 COUNT berat per halaman (tanpa cari = filtered sama)
         $table = DataTables::query($sampah->dataSampahQuery($filter))
+            ->setTotalRecords((int) $data['subtotal']->sum('jml_log'))
             ->filter(function (Builder $q) use ($keyword) {
                 if ($keyword === '') {
                     return;
                 }
                 $like = $this->likeContains($keyword);
-                $q->where(fn (Builder $w) => $w->where('s.nama_kepala_keluarga', 'like', $like)
-                    ->orWhere('s.alamat_rumah', 'like', $like)
-                    ->orWhere('d.desa', 'like', $like));
+                $q->where(fn (Builder $w) => $w->where('x.nama_kepala_keluarga', 'like', $like)
+                    ->orWhere('x.alamat_rumah', 'like', $like)
+                    ->orWhere('x.desa', 'like', $like));
             })
             // Urutan dikunci ke urutan grup di dataSampahQuery()
             ->order(fn () => null)
@@ -142,9 +145,9 @@ class RekapsampahController extends Controller
     private function data(array $input, PenguranganSampahService $sampah, ?string $ptScope, bool $mingguan): array
     {
         $scope = $ptScope !== null ? 'pt:'.$ptScope : 'all';
-        $versi = Cache::get(PenguranganSampah::PUBLIC_VERSION_CACHE_KEY, '0');
+        $key = 'rekapsampah.v6.'.PenguranganSampah::cacheVersion().'.'.md5($scope.'|'.(int) $mingguan.'|'.json_encode($input));
 
-        return Cache::remember('rekapsampah.v5.'.$versi.'.'.md5($scope.'|'.(int) $mingguan.'|'.json_encode($input)), now()->addMinutes(10), function () use ($input, $sampah, $ptScope, $mingguan) {
+        return PenguranganSampah::rememberLocked($key, function () use ($input, $sampah, $ptScope, $mingguan) {
             [$filter, $klasterPt] = $this->filter($input, $sampah, $ptScope);
 
             return [

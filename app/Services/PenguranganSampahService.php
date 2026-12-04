@@ -8,6 +8,7 @@ use App\Models\Pjdesa;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -33,8 +34,8 @@ class PenguranganSampahService
     // Memo penempatanData() per kodept
     private array $penempatanData = [];
 
-    // Memo dukungan REGEXP_REPLACE di server DB
-    private ?bool $regexpReplace = null;
+    // Memo dukungan window function di server DB
+    private ?bool $windowFunction = null;
 
     public function desaKetua(string $email): ?string
     {
@@ -167,22 +168,32 @@ class PenguranganSampahService
      */
     public function dataSampahQuery(array $filter): Builder
     {
-        $urut = "CONCAT(s.tanggal, '|', COALESCE(s.created_at, ''), '|', s.id_pendataan)";
-        // Tanpa window function: log pertama = MIN(sort key) per kunci rumah
-        $rumah = $this->query($filter)
-            ->groupBy('s.rumah')
-            ->selectRaw("s.rumah, MIN({$urut}) as pertama, MAX(s.memilah) as memilah");
-
-        return $this->query($filter)
-            ->joinSub($rumah, 'r', 'r.rumah', '=', 's.rumah')
+        $log = $this->query($filter)
             ->leftJoin('lokasi_program as lp', 'lp.id', '=', 's.location_program')
             ->selectRaw('s.id_pendataan, s.location_program as lokasi_id, lp.nama_lokasi, lp.koefisien_timbulan_sampah as koefisien')
             ->selectRaw('s.bulan, FLOOR((DAY(s.tanggal) - 1) / 7) + 1 as minggu, s.tanggal, kc.kecamatan, d.desa')
-            ->selectRaw('s.nama_kepala_keluarga, s.alamat_rumah, s.jiwa, s.organik_kg, s.anorganik_kg, s.residu_kg')
-            ->selectRaw("CASE WHEN r.pertama = {$urut} THEN 1 ELSE 0 END as is_pertama")
-            ->selectRaw("CASE WHEN r.pertama = {$urut} AND r.memilah = 1 THEN 1 ELSE 0 END as is_memilah")
-            ->orderByRaw('lp.nama_lokasi IS NULL')->orderBy('lp.nama_lokasi')->orderBy('s.location_program')
-            ->orderByDesc('s.bulan')->orderBy('s.tanggal')->orderBy('kc.kecamatan')->orderBy('d.desa')->orderBy('s.id_pendataan');
+            ->selectRaw('s.nama_kepala_keluarga, s.alamat_rumah, s.jiwa, s.organik_kg, s.anorganik_kg, s.residu_kg');
+
+        if ($this->supportsWindowFunction()) {
+            // 1x scan: log pertama per rumah = ROW_NUMBER 1 (urut tanggal → created_at, NULL terakhir → id)
+            $pertama = 'ROW_NUMBER() OVER (PARTITION BY s.rumah ORDER BY s.tanggal, s.created_at IS NULL, s.created_at, s.id_pendataan) = 1';
+            $log->selectRaw("CASE WHEN {$pertama} THEN 1 ELSE 0 END as is_pertama")
+                ->selectRaw("CASE WHEN {$pertama} AND MAX(s.memilah) OVER (PARTITION BY s.rumah) = 1 THEN 1 ELSE 0 END as is_memilah");
+        } else {
+            // Tanpa window function: log pertama = MIN(sort key) per kunci rumah
+            $urut = "CONCAT(s.tanggal, '|', COALESCE(s.created_at, ''), '|', s.id_pendataan)";
+            $rumah = $this->query($filter)
+                ->groupBy('s.rumah')
+                ->selectRaw("s.rumah, MIN({$urut}) as pertama, MAX(s.memilah) as memilah");
+            $log->joinSub($rumah, 'r', 'r.rumah', '=', 's.rumah')
+                ->selectRaw("CASE WHEN r.pertama = {$urut} THEN 1 ELSE 0 END as is_pertama")
+                ->selectRaw("CASE WHEN r.pertama = {$urut} AND r.memilah = 1 THEN 1 ELSE 0 END as is_memilah");
+        }
+
+        // Dibungkus agar filter pencarian (kolom x.*) tidak mengubah flag rumah yang dihitung di set terfilter
+        return DB::query()->fromSub($log, 'x')
+            ->orderByRaw('x.nama_lokasi IS NULL')->orderBy('x.nama_lokasi')->orderBy('x.lokasi_id')
+            ->orderByDesc('x.bulan')->orderBy('x.tanggal')->orderBy('x.kecamatan')->orderBy('x.desa')->orderBy('x.id_pendataan');
     }
 
     /**
@@ -193,7 +204,7 @@ class PenguranganSampahService
         $rows = DB::query()->fromSub($this->dataSampahQuery($filter)->reorder(), 'x')
             ->groupBy('x.lokasi_id', 'x.nama_lokasi', 'x.koefisien', 'x.bulan', 'x.minggu')
             ->selectRaw('x.lokasi_id, x.nama_lokasi, x.koefisien, x.bulan, x.minggu')
-            ->selectRaw('SUM(x.is_pertama) as jml_rumah, SUM(x.is_memilah) as jml_rumah_memilah')
+            ->selectRaw('COUNT(*) as jml_log, SUM(x.is_pertama) as jml_rumah, SUM(x.is_memilah) as jml_rumah_memilah')
             ->selectRaw('COALESCE(SUM(x.organik_kg), 0) as organik, COALESCE(SUM(x.anorganik_kg), 0) as anorganik, COALESCE(SUM(x.residu_kg), 0) as residu')
             ->selectRaw('COALESCE(SUM(x.jiwa), 0) as jiwa')
             ->selectRaw('COALESCE(SUM(CASE WHEN x.jiwa > 0 THEN '.self::dihasilkanSql('x').' END), 0) as dihasilkan_berjiwa')
@@ -209,6 +220,8 @@ class PenguranganSampahService
                 'id' => $first->lokasi_id,
                 'nama' => $first->nama_lokasi ?? 'Tanpa Lokasi Program',
                 'koefisien' => $koef,
+                // Jumlah baris log (= recordsTotal tabel detail, tanpa COUNT ulang)
+                'jml_log' => (int) $perLokasi->sum('jml_log'),
                 'total' => $this->angkaSubtotal($perLokasi, $koef),
                 'bulan' => $perLokasi->groupBy('bulan')->map(fn (Collection $perBulan, $bulan) => (object) [
                     'bulan' => substr($bulan, 0, 7),
@@ -471,6 +484,19 @@ class PenguranganSampahService
             ])->values();
 
         return $data;
+    }
+
+    /**
+     * drilldownPublik() ter-cache per filter (halaman login & dashboard; data sudah tanpa email).
+     * Versi peta ikut: berubah saat master desa (mis. baseline) disimpan.
+     */
+    public function drilldownPublikCache(array $filter): array
+    {
+        $filter = ['bulan' => $filter['bulan'] ?? null, 'id_kecamatan' => $filter['id_kecamatan'] ?? null, 'id_desa' => $filter['id_desa'] ?? null,
+            'klaster' => $filter['klaster'] ?? null, 'kodept' => $filter['kodept'] ?? null];
+        $versi = PenguranganSampah::cacheVersion().'.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1);
+
+        return PenguranganSampah::rememberLocked('login.capaian.v10.'.$versi.'.'.md5(json_encode($filter)), fn () => $this->drilldownPublik($filter));
     }
 
     // Baris detail PTS: 1 per capaian (+ nama & kontak pengisi), plus 1 baris kosong untuk ketua yang belum mengisi
@@ -802,7 +828,8 @@ class PenguranganSampahService
             ->selectRaw("p.email, lm.kodept, lm.location_program, ml.id_desa, p.tanggal, DATE_FORMAT(p.tanggal, '%Y-%m-01') as bulan, p.memilah, p.organik_kg, p.anorganik_kg, p.residu_kg")
             ->selectRaw('p.id_pendataan, p.created_at, p.nama_kepala_keluarga, p.alamat_rumah, p.jumlah_anggota_keluarga as jiwa')
             // MD5: kunci pendek agar join/distinct kunci rumah tidak membandingkan string panjang
-            ->selectRaw("MD5(CONCAT_WS('|', ml.id_desa, DATE_FORMAT(p.tanggal, '%Y-%m'), {$this->keyPart('p.alamat_rumah')})) as rumah");
+            // alamat_key: kolom generated (alamat lowercase alfanumerik), tidak dihitung ulang per query
+            ->selectRaw("MD5(CONCAT_WS('|', ml.id_desa, DATE_FORMAT(p.tanggal, '%Y-%m'), p.alamat_key)) as rumah");
 
         return DB::query()->fromSub($log, 's')
             ->join('desa as d', 'd.id_desa', '=', 's.id_desa')
@@ -844,26 +871,10 @@ class PenguranganSampahService
             ->when(array_key_exists('kodept_in', $filter), fn (Builder $q) => $q->whereIn('lm.kodept', $filter['kodept_in']));
     }
 
-    // Normalisasi alamat untuk kunci rumah: lowercase alfanumerik saja
-    private function keyPart(string $column): string
+    // Window function (ROW_NUMBER/MAX OVER) tersedia di MySQL >= 8.0 dan MariaDB >= 10.2
+    private function supportsWindowFunction(): bool
     {
-        if ($this->supportsRegexpReplace()) {
-            return "REGEXP_REPLACE(LOWER({$column}), '[^a-z0-9]', '')";
-        }
-
-        // Fallback DB tanpa REGEXP_REPLACE: buang spasi & tanda baca umum
-        $text = "LOWER({$column})";
-        foreach (["' '", "'.'", "','", "'-'", "'/'", "''''", "'\"'", "'('", "')'", "':'", "';'", "'#'", "'_'", "'&'", 'CHAR(9)'] as $char) {
-            $text = "REPLACE({$text}, {$char}, '')";
-        }
-
-        return $text;
-    }
-
-    // REGEXP_REPLACE tersedia di MySQL >= 8.0.4 dan MariaDB >= 10.0.5
-    private function supportsRegexpReplace(): bool
-    {
-        return $this->regexpReplace ??= (function (): bool {
+        return $this->windowFunction ??= (function (): bool {
             if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
                 return false;
             }
@@ -872,7 +883,7 @@ class PenguranganSampahService
                 return false;
             }
 
-            return version_compare($m[0], stripos($raw, 'mariadb') !== false ? '10.0.5' : '8.0.4', '>=');
+            return version_compare($m[0], stripos($raw, 'mariadb') !== false ? '10.2.0' : '8.0.0', '>=');
         })();
     }
 

@@ -71,7 +71,9 @@ class LoginController extends Controller
     {
         $filter = $request->filter();
 
-        return response()->json(Cache::remember('login.peta.v7.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.Cache::get(PenguranganSampah::PUBLIC_VERSION_CACHE_KEY, '0').'.'.$filter['tahun'].'.'.($filter['kodept'] ?? 'all'), now()->addMinutes(10), fn () => $peta->sebaran($filter)));
+        $key = 'login.peta.v7.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.PenguranganSampah::cacheVersion().'.'.$filter['tahun'].'.'.($filter['kodept'] ?? 'all');
+
+        return response()->json(PenguranganSampah::rememberLocked($key, fn () => $peta->sebaran($filter)));
     }
 
     // Detail peserta per PT untuk modal tab Data Peserta (tidak disamarkan, sesuai keputusan pemilik)
@@ -215,9 +217,7 @@ class LoginController extends Controller
     private function laporanData(PenguranganSampahService $sampah, array $filter): array
     {
         // Versi peta ikut: berubah saat master desa (mis. baseline) disimpan
-        $versi = Cache::get(PenguranganSampah::PUBLIC_VERSION_CACHE_KEY, '0').'.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1);
-
-        return Cache::remember('login.capaian.v9.'.$versi.'.'.md5(json_encode($filter)), now()->addMinutes(10), fn () => $sampah->drilldownPublik($filter));
+        return $sampah->drilldownPublikCache($filter);
     }
 
     /**

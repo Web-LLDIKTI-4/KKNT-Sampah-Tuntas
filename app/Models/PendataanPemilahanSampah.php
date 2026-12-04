@@ -15,7 +15,8 @@ class PendataanPemilahanSampah extends Model
 
     protected $primaryKey = 'id_pendataan';
 
-    protected $guarded = ['id_pendataan'];
+    // alamat_key: kolom generated (kunci rumah), diisi DB
+    protected $guarded = ['id_pendataan', 'alamat_key'];
 
     protected $casts = [
         'memilah' => 'boolean',
@@ -27,8 +28,8 @@ class PendataanPemilahanSampah extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => PenguranganSampah::forgetPublicCache());
-        static::deleted(fn () => PenguranganSampah::forgetPublicCache());
+        static::saved(fn () => PenguranganSampah::forgetPublicCache(segera: false));
+        static::deleted(fn () => PenguranganSampah::forgetPublicCache(segera: false));
     }
 
     public function mahasiswa()
