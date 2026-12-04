@@ -87,6 +87,8 @@ class PenguranganSampah extends Model
     // Batas waktu (detik) satu query hitung cache di DB: query tidak terus jalan setelah PHP menyerah
     public const BATAS_QUERY_DETIK = 50;
 
+    public const HITUNG_LOCK = 'lock.rekap-sampah';
+
     /**
      * Cache data sampah per versi (cacheVersion) tanpa stampede & tanpa menahan worker PHP-FPM:
      * saat versi berganti, 1 request menghitung ulang, request lain langsung memakai salinan terakhir (stale).
@@ -110,7 +112,8 @@ class PenguranganSampah extends Model
 
             return $nilai;
         };
-        $lock = Cache::lock('lock.'.$key, self::BATAS_QUERY_DETIK + 10);
+        // Satu lock untuk semua key: hanya 1 hitungan rekap berat di seluruh server (CPU & RAM DB terkendali)
+        $lock = Cache::lock(self::HITUNG_LOCK, self::BATAS_QUERY_DETIK + 10);
 
         $stale = Cache::get($staleKey);
         if ($stale !== null) {
@@ -131,8 +134,14 @@ class PenguranganSampah extends Model
         }
     }
 
-    // Batasi lama query di sesi DB selama $callback (MariaDB: max_statement_time detik, MySQL: max_execution_time ms).
-    // Batas tabel sementara di memori dipasang per koneksi (config/database.php, init command)
+    // Tabel sementara GROUP BY/DISTINCT rekap di memori (bawaan server 16 MB → jatuh ke disk, ±25x lebih lambat).
+    // Hanya selama hitung rekap & 1 hitungan sekaligus (lock global) agar RAM server tetap aman
+    public const TMP_TABLE_BYTES = 134217728;
+
+    /**
+     * Setelan sesi DB selama $callback, lalu dipulihkan: batas lama query (MariaDB max_statement_time detik,
+     * MySQL max_execution_time ms) dan batas tabel sementara di memori.
+     */
     private static function denganBatasWaktuQuery(Closure $callback): mixed
     {
         if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
@@ -141,12 +150,14 @@ class PenguranganSampah extends Model
 
         $maria = stripos((string) DB::connection()->getPdo()->getAttribute(\PDO::ATTR_SERVER_VERSION), 'mariadb') !== false;
         [$variabel, $nilai] = $maria ? ['max_statement_time', self::BATAS_QUERY_DETIK] : ['max_execution_time', self::BATAS_QUERY_DETIK * 1000];
-        DB::statement("SET @batas_semula = @@SESSION.{$variabel}, SESSION {$variabel} = {$nilai}");
+        $tmp = self::TMP_TABLE_BYTES;
+        DB::statement("SET @rekap_waktu = @@SESSION.{$variabel}, @rekap_tmp = @@SESSION.tmp_table_size, @rekap_heap = @@SESSION.max_heap_table_size,"
+            ." SESSION {$variabel} = {$nilai}, SESSION tmp_table_size = {$tmp}, SESSION max_heap_table_size = {$tmp}");
 
         try {
             return $callback();
         } finally {
-            DB::statement("SET SESSION {$variabel} = @batas_semula");
+            DB::statement("SET SESSION {$variabel} = @rekap_waktu, SESSION tmp_table_size = @rekap_tmp, SESSION max_heap_table_size = @rekap_heap");
         }
     }
 

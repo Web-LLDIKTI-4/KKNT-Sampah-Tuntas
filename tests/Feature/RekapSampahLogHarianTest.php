@@ -545,7 +545,7 @@ class RekapSampahLogHarianTest extends TestCase
     public function test_remember_sampah_cold_start_tidak_ikut_menghitung_saat_lock_dipegang(): void
     {
         Cache::flush();
-        $this->assertTrue(Cache::lock('lock.uji-cold', 120)->get());
+        $this->assertTrue(Cache::lock(PenguranganSampah::HITUNG_LOCK, 120)->get());
         $dihitung = false;
 
         try {
@@ -571,9 +571,11 @@ class RekapSampahLogHarianTest extends TestCase
         $this->assertEquals(PenguranganSampah::BATAS_QUERY_DETIK * 1000, $saatHitung);
         $this->assertEquals($semula, DB::selectOne('SELECT @@SESSION.max_execution_time AS v')->v);
 
-        // Tabel sementara di memori 256 MB untuk semua query aplikasi (init command koneksi)
-        $sesi = DB::selectOne('SELECT @@SESSION.tmp_table_size AS tmp, @@SESSION.max_heap_table_size AS heap');
-        $this->assertEquals([268435456, 268435456], [(int) $sesi->tmp, (int) $sesi->heap]);
+        // Tabel sementara di memori hanya dinaikkan selama hitung rekap, lalu dipulihkan
+        $tmpSemula = DB::selectOne('SELECT @@SESSION.tmp_table_size AS v')->v;
+        $tmpSaatHitung = PenguranganSampah::rememberSampah('uji-tmp', fn () => DB::selectOne('SELECT @@SESSION.tmp_table_size AS v')->v);
+        $this->assertEquals(PenguranganSampah::TMP_TABLE_BYTES, $tmpSaatHitung);
+        $this->assertEquals($tmpSemula, DB::selectOne('SELECT @@SESSION.tmp_table_size AS v')->v);
     }
 
     public function test_remember_sampah_hitung_sekali_dan_pakai_salinan_lama_saat_dihitung_ulang(): void
@@ -591,7 +593,7 @@ class RekapSampahLogHarianTest extends TestCase
         // Versi berganti & request lain sedang menghitung (lock dipegang): langsung salinan lama, tanpa menunggu
         PenguranganSampah::forgetPublicCache(segera: false);
         $this->travel(PenguranganSampah::VERSION_DEBOUNCE)->seconds();
-        $lock = Cache::lock('lock.uji', 120);
+        $lock = Cache::lock(PenguranganSampah::HITUNG_LOCK, 120);
         $this->assertTrue($lock->get());
         $this->assertSame(['ke' => 1], PenguranganSampah::rememberSampah('uji', $fn));
         $this->assertSame(1, $hitung);
