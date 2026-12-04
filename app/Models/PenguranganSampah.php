@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\OwnedByEmail;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -87,13 +88,19 @@ class PenguranganSampah extends Model
     // Batas waktu (detik) satu query hitung cache di DB: query tidak terus jalan setelah PHP menyerah
     public const BATAS_QUERY_DETIK = 50;
 
-    public const HITUNG_LOCK = 'lock.rekap-sampah';
+    // Maksimal hitungan rekap berat bersamaan di seluruh server (CPU & RAM DB terkendali: SLOT × TMP_TABLE_BYTES)
+    public const SLOT_HITUNG = 3;
+
+    // Lama maksimal menunggu (detik) saat belum ada salinan: menunggu key yang sama, lalu menunggu slot
+    public const TUNGGU_DETIK = 10;
 
     /**
-     * Cache data sampah per versi (cacheVersion) tanpa stampede & tanpa menahan worker PHP-FPM:
-     * saat versi berganti, 1 request menghitung ulang, request lain langsung memakai salinan terakhir (stale).
-     * Belum ada salinan sama sekali (cold start): request lain menunggu maks. 10 detik lalu 503,
-     * TIDAK ikut menghitung (mencegah query berat menumpuk di DB).
+     * Cache data sampah per versi (cacheVersion) tanpa stampede:
+     * - lock per key: key yang sama tidak pernah dihitung dua kali bersamaan;
+     * - slot global (SLOT_HITUNG): hitungan berat dibatasi di seluruh server;
+     * - ada salinan lama (stale): request yang tidak dapat lock/slot langsung memakainya, tanpa menunggu;
+     * - belum ada salinan (cold start): tunggu maks. TUNGGU_DETIK per tahap lalu 503 (klien mencoba lagi),
+     *   TIDAK ikut menghitung di luar slot.
      * $key tanpa versi data sampah (ditambahkan di sini).
      */
     public static function rememberSampah(string $key, Closure $callback): mixed
@@ -105,37 +112,74 @@ class PenguranganSampah extends Model
         }
 
         $staleKey = $key.'@stale.'.Cache::get(self::STALE_EPOCH_CACHE_KEY, '0');
-        $hitung = function () use ($key, $versi, $staleKey, $callback) {
-            $nilai = self::denganBatasWaktuQuery($callback);
+        $stale = Cache::get($staleKey);
+        $kunci = Cache::lock('lock.'.$key, self::BATAS_QUERY_DETIK + 10);
+
+        try {
+            if ($stale !== null) {
+                if (! $kunci->get()) {
+                    return $stale;
+                }
+            } else {
+                $kunci->block(self::TUNGGU_DETIK);
+                // Request lain baru selesai menghitung key ini
+                $hit = Cache::get($key.'@'.$versi);
+                if ($hit !== null) {
+                    $kunci->release();
+
+                    return $hit;
+                }
+            }
+        } catch (LockTimeoutException) {
+            self::sedangDisiapkan();
+        }
+
+        try {
+            $slot = self::ambilSlot($stale !== null ? 0 : self::TUNGGU_DETIK);
+            if ($slot === null) {
+                return $stale ?? self::sedangDisiapkan();
+            }
+            try {
+                $nilai = self::denganBatasWaktuQuery($callback);
+            } finally {
+                $slot->release();
+            }
             Cache::put($key.'@'.$versi, $nilai, now()->addMinutes(10));
             Cache::put($staleKey, $nilai, now()->addDay());
 
             return $nilai;
-        };
-        // Satu lock untuk semua key: hanya 1 hitungan rekap berat di seluruh server (CPU & RAM DB terkendali)
-        $lock = Cache::lock(self::HITUNG_LOCK, self::BATAS_QUERY_DETIK + 10);
-
-        $stale = Cache::get($staleKey);
-        if ($stale !== null) {
-            if (! $lock->get()) {
-                return $stale;
-            }
-            try {
-                return $hitung();
-            } finally {
-                $lock->release();
-            }
-        }
-
-        try {
-            return $lock->block(10, fn () => Cache::get($key.'@'.$versi) ?? $hitung());
-        } catch (LockTimeoutException) {
-            abort(503, 'Data sedang disiapkan, silakan muat ulang sebentar lagi.', ['Retry-After' => 15]);
+        } finally {
+            $kunci->release();
         }
     }
 
+    // Salah satu dari SLOT_HITUNG lock global; null bila semua terpakai sampai batas tunggu
+    private static function ambilSlot(int $tunggu): ?Lock
+    {
+        $batas = microtime(true) + $tunggu;
+        do {
+            for ($i = 1; $i <= self::SLOT_HITUNG; $i++) {
+                $slot = Cache::lock(self::SLOT_LOCK_PREFIX.$i, self::BATAS_QUERY_DETIK + 10);
+                if ($slot->get()) {
+                    return $slot;
+                }
+            }
+            if (microtime(true) >= $batas) {
+                return null;
+            }
+            usleep(250000);
+        } while (true);
+    }
+
+    public const SLOT_LOCK_PREFIX = 'lock.rekap-sampah.slot';
+
+    private static function sedangDisiapkan(): never
+    {
+        abort(503, 'Data sedang disiapkan, silakan muat ulang sebentar lagi.', ['Retry-After' => 5]);
+    }
+
     // Tabel sementara GROUP BY/DISTINCT rekap di memori (bawaan server 16 MB → jatuh ke disk, ±25x lebih lambat).
-    // Hanya selama hitung rekap & 1 hitungan sekaligus (lock global) agar RAM server tetap aman
+    // Hanya selama hitung rekap & maks. SLOT_HITUNG hitungan sekaligus agar RAM server tetap aman
     public const TMP_TABLE_BYTES = 134217728;
 
     /**

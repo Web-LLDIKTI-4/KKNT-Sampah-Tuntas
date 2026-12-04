@@ -542,10 +542,10 @@ class RekapSampahLogHarianTest extends TestCase
         $this->assertNotSame($terbaru, PenguranganSampah::cacheVersion());
     }
 
-    public function test_remember_sampah_cold_start_tidak_ikut_menghitung_saat_lock_dipegang(): void
+    public function test_remember_sampah_cold_start_tidak_ikut_menghitung_saat_semua_slot_terpakai(): void
     {
         Cache::flush();
-        $this->assertTrue(Cache::lock(PenguranganSampah::HITUNG_LOCK, 120)->get());
+        $slot = $this->pakaiSemuaSlot();
         $dihitung = false;
 
         try {
@@ -559,6 +559,27 @@ class RekapSampahLogHarianTest extends TestCase
             $this->assertSame(503, $e->getStatusCode());
         }
         $this->assertFalse($dihitung);
+        // Lock key dilepas: request berikutnya bisa menghitung begitu slot kosong
+        $this->assertTrue(Cache::lock('lock.uji-cold', 1)->get());
+        array_map(fn ($l) => $l->release(), $slot);
+    }
+
+    private function pakaiSemuaSlot(): array
+    {
+        return array_map(function (int $i) {
+            $lock = Cache::lock(PenguranganSampah::SLOT_LOCK_PREFIX.$i, 120);
+            $this->assertTrue($lock->get());
+
+            return $lock;
+        }, range(1, PenguranganSampah::SLOT_HITUNG));
+    }
+
+    public function test_remember_sampah_key_berbeda_tidak_saling_menunggu(): void
+    {
+        Cache::flush();
+        // Key lain sedang dihitung (lock key-nya dipegang): key ini tetap dihitung, tidak 503
+        $this->assertTrue(Cache::lock('lock.key-lain', 120)->get());
+        $this->assertSame(7, PenguranganSampah::rememberSampah('key-ini', fn () => 7));
     }
 
     public function test_remember_sampah_membatasi_waktu_query_lalu_memulihkan(): void
@@ -590,13 +611,21 @@ class RekapSampahLogHarianTest extends TestCase
         $this->assertSame(['ke' => 1], PenguranganSampah::rememberSampah('uji', $fn));
         $this->assertSame(1, $hitung);
 
-        // Versi berganti & request lain sedang menghitung (lock dipegang): langsung salinan lama, tanpa menunggu
+        // Versi berganti & request lain sedang menghitung key ini (lock dipegang): langsung salinan lama, tanpa menunggu
         PenguranganSampah::forgetPublicCache(segera: false);
         $this->travel(PenguranganSampah::VERSION_DEBOUNCE)->seconds();
-        $lock = Cache::lock(PenguranganSampah::HITUNG_LOCK, 120);
+        $lock = Cache::lock('lock.uji', 120);
         $this->assertTrue($lock->get());
         $this->assertSame(['ke' => 1], PenguranganSampah::rememberSampah('uji', $fn));
         $this->assertSame(1, $hitung);
+        $lock->release();
+
+        // Semua slot hitung terpakai: salinan lama, tanpa menunggu & lock key dilepas lagi
+        $slot = $this->pakaiSemuaSlot();
+        $this->assertSame(['ke' => 1], PenguranganSampah::rememberSampah('uji', $fn));
+        $this->assertSame(1, $hitung);
+        array_map(fn ($l) => $l->release(), $slot);
+        $this->assertTrue($lock->get());
 
         // Lock lepas: 1 request menghitung versi baru
         $lock->release();
