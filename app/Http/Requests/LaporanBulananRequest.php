@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\WordCount;
 use Illuminate\Validation\Validator;
 
 class LaporanBulananRequest extends AjaxFormRequest
@@ -23,7 +24,7 @@ class LaporanBulananRequest extends AjaxFormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
-            $words = str_word_count(strip_tags((string) $this->input('deskripsi')));
+            $words = WordCount::fromHtml($this->input('deskripsi'));
             if ($words < self::MIN_WORDS) {
                 $validator->errors()->add('deskripsi', 'Deskripsi minimal '.self::MIN_WORDS.' kata!');
             }

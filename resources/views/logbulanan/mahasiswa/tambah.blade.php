@@ -81,26 +81,6 @@
                 { targets: 'no-sort', orderable: false } // Tambahkan class 'no-sort' pada kolom 'Aksi'
             ]
         })
-        function updateWordCount(contents) {
-        // Hilangkan tag HTML
-        let plainText = $('<div>').html(contents).text().trim();
-
-        // Hitung kata
-        let words = plainText.match(/\S+/g);
-
-        $('#wordCount').text('Jumlah kata: ' + (words ? words.length : 0));
-    }
-
-    function updateWordCount(contents) {
-        // Hilangkan tag HTML
-        let plainText = $('<div>').html(contents).text().trim();
-
-        // Hitung kata
-        let words = plainText.match(/\S+/g);
-
-        $('#wordCount').text('Jumlah kata: ' + (words ? words.length : 0));
-    }
-
     $('.summernote').summernote({
         toolbar: [
             ['style', ['bold', 'italic', 'underline', 'clear']],

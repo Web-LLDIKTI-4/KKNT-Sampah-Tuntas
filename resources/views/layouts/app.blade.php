@@ -183,6 +183,7 @@
     {{-- ?v= berganti tiap file berubah agar browser tidak memakai cache lama --}}
     <script src="{{ asset('js/datatables-global.js') }}?v={{ filemtime(public_path('js/datatables-global.js')) }}"></script>
     <script src="{{ asset('js/crud.js') }}?v={{ filemtime(public_path('js/crud.js')) }}"></script>
+    <script src="{{ asset('js/word-count.js') }}?v={{ filemtime(public_path('js/word-count.js')) }}"></script>
     <script src="{{ asset('js/search-select.js') }}?v={{ filemtime(public_path('js/search-select.js')) }}"></script>
     <script src="{{ asset('js/grouped-table.js') }}?v={{ filemtime(public_path('js/grouped-table.js')) }}"></script>
     <script src="{{ asset('js/table-sort.js') }}?v={{ filemtime(public_path('js/table-sort.js')) }}"></script>

@@ -21,10 +21,11 @@
                 ['misc', ['undo', 'redo']],
             ],
             callbacks: {
-                onKeyup: function() {
-                    var text = $(this).summernote('code');
-                    var wordCount = text.replace(/(<([^>]+)>)/ig,"").trim().split(/\s+/).length;
-                    $('#wordCount').text("Jumlah kata: " + wordCount);
+                onInit: function() {
+                    updateWordCount($(this).summernote('code'));
+                },
+                onChange: function(contents) {
+                    updateWordCount(contents);
                 },
             }
         });

@@ -49,12 +49,11 @@ $(function(){
         minHeight: 300, // Atur ketinggian minimum editor teks di sini (dalam piksel)
         // Opsi lainnya disini
         callbacks: {
-            onKeyup: function() {
-                var text = $(this).summernote('code');
-                var plainText = text.replace(/(<([^>]+)>)/ig,"").trim(); // Menghapus tag HTML dari teks
-                var wordArray = plainText.match(/\b[a-zA-Z]+\b/g); // Mencocokkan kata-kata (hanya huruf)
-                var wordCount = wordArray ? wordArray.length : 0; // Menghitung panjang array kata atau 0 jika null
-                $('#wordCount').text("Jumlah kata: " + wordCount);
+            onInit: function() {
+                updateWordCount($(this).summernote('code'));
+            },
+            onChange: function(contents) {
+                updateWordCount(contents);
             },
             onPaste: function (e) {
                 var bufferText = ((e.originalEvent || e).clipboardData || window.clipboardData).getData('text/html');

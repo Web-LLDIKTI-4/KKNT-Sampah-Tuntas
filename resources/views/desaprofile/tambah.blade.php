@@ -52,11 +52,6 @@
             // Anda tidak perlu menyertakan 'insert' di sini
         ],
         callbacks: {
-            onKeyup: function() {
-                var text = $(this).summernote('code');
-                var wordCount = text.replace(/(<([^>]+)>)/ig,"").trim().split(/\s+/).length;
-                $('#wordCount').text("Jumlah kata: " + wordCount);
-            },
             onPaste: function (e) {
                 var bufferText = ((e.originalEvent || e).clipboardData || window.clipboardData).getData('text/html');
                 e.preventDefault();
