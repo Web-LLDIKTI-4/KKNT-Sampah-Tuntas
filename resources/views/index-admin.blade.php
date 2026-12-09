@@ -67,7 +67,19 @@
                         <small>{{$jumlahdpl}} Orang</small>
                     </div>
                 </div>
-                @if (!in_array($userRole, ['kepala', 'pemda']))
+                @if ($userRole === 'pt')
+                    <div class="d-flex align-items-center">
+                        <div class="avatar">
+                            <div class="avatar-initial bg-label-info rounded">
+                            <i class="ri-calendar-check-line ri-24px"></i>
+                            </div>
+                        </div>
+                        <div class="ms-3 d-flex flex-column">
+                            <h6 class="mb-1">Log Bulanan DPL</h6>
+                            <small>{{ (int) ($jumlahlogbulanandpl ?? 0) }} Laporan</small>
+                        </div>
+                    </div>
+                @elseif (!in_array($userRole, ['kepala', 'pemda']))
                     <div class="d-flex align-items-center">
                         <div class="avatar">
                             <div class="avatar-initial bg-label-info rounded">

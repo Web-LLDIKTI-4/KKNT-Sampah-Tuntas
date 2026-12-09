@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Dpl;
+use App\Models\Dpllaporan;
 use App\Models\Dplmentoring;
 use App\Models\Logkegiatan;
 use App\Models\Mahasiswa;
@@ -39,6 +40,20 @@ class DashboardTest extends TestCase
         Logkegiatan::factory()->create(['email' => 'lain@pps.test']);
 
         $this->get('home')->assertOk()->assertViewHas('jumlahlogkegiatan', 2)->assertViewHas('jumlahmahasiswa', 1)->assertViewHas('jumlahdpl', 0);
+    }
+
+    public function test_pt_dashboard_counts_monthly_logs_of_own_dpl_only(): void
+    {
+        $pt = $this->loginAs('pt', ['email' => '20219999']);
+        $own = Dpl::factory()->create(['kodept' => $pt->email]);
+        $other = Dpl::factory()->create(['kodept' => '20210000']);
+        foreach ([[$own, 1], [$own, 2], [$own, 2], [$other, 1]] as [$dpl, $bulan]) {
+            Dpllaporan::create(['email' => $dpl->email, 'tahun' => 2026, 'bulan' => $bulan]);
+        }
+
+        $this->get('home')->assertOk()
+            ->assertViewHas('jumlahlogbulanandpl', 2)
+            ->assertSee('Log Bulanan DPL');
     }
 
     public function test_pt_pages_render(): void

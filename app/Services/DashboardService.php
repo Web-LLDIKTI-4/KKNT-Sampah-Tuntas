@@ -61,9 +61,12 @@ class DashboardService
     public function forPt(User $user): array
     {
         $emails = Mahasiswa::visibleTo($user)->select('email');
+        $dplEmails = Dpl::visibleTo($user)->select('email');
 
         return [
-            'jumlahlaporandpl' => Dpllaporan::whereIn('email', Dpl::where('kodept', $user->email)->select('email'))->count(),
+            'jumlahlaporandpl' => Dpllaporan::whereIn('email', $dplEmails)->count(),
+            // Log bulanan DPL milik PT ini: satu per DPL per bulan
+            'jumlahlogbulanandpl' => $this->distinctPairs('dpl_laporan_bulanan', 'bulan', $dplEmails),
             'jumlahmahasiswa' => Mahasiswa::visibleTo($user)->count(),
             'jumlahlogbulanan' => $this->distinctPairs('logkegiatan_bulanan', 'bulan', $emails),
             'jumlahlogkegiatan' => $this->distinctPairs('logkegiatan', 'tanggal', $emails, 'deskripsi'),

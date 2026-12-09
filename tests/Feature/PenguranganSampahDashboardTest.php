@@ -119,7 +119,7 @@ class PenguranganSampahDashboardTest extends TestCase
         Dpl::factory()->create(['kodept' => $this->pt2->npsn]);
         $this->loginAs('pt', ['email' => $this->pt1->npsn]);
         $this->get('home')->assertOk()
-            ->assertSeeInOrder(['Informasi DPL', 'Jumlah DPL', '2 Orang', 'Laporan DPL', 'Informasi Mahasiswa'])
+            ->assertSeeInOrder(['Informasi DPL', 'Jumlah DPL', '2 Orang', 'Log Bulanan DPL', 'Informasi Mahasiswa'])
             ->assertSee('<div class="col-lg-8 col-12">', false);
     }
 
