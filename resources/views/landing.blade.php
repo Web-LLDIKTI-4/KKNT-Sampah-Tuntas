@@ -345,12 +345,12 @@
                                     <thead>
                                         <tr>
                                             <th scope="col" class="text-center">No</th>
-                                            @foreach (['kodept' => 'Kode PT', 'nama' => 'Nama PTS', 'mahasiswa' => 'Mahasiswa', 'dpl' => 'DPL', 'pic' => 'PIC PTS', 'ketua' => 'Ketua Kelompok', 'status' => 'Status Pelaksanaan KKN'] as $sortKey => $sortLabel)
+                                            @foreach (['kodept' => 'Kode PT', 'nama' => 'Nama PTS', 'mahasiswa' => 'Mahasiswa', 'dpl' => 'DPL', 'pic' => 'PIC PTS', 'ketua' => 'Ketua Kelompok', 'status' => 'Status Pelaksanaan KKN', 'rencana' => 'Rencana Kerja', 'realisasi' => 'Realisasi Kerja'] as $sortKey => $sortLabel)
                                                 <th scope="col" class="text-center"><x-button.sort :type="in_array($sortKey, ['kodept', 'nama']) ? 'text' : 'num'">{{ $sortLabel }}</x-button.sort></th>
                                             @endforeach
                                         </tr>
                                     </thead>
-                                    <tbody id="pesertaTbody" data-detail-url="{{ route('login.peserta') }}">
+                                    <tbody id="pesertaTbody" data-detail-url="{{ route('login.peserta') }}" data-dokumen-url="{{ route('login.dokumen-kerja') }}">
                                         @foreach ($dataPesertaList as $peserta)
                                             <tr data-search="{{ mb_strtolower($peserta->kodept.' '.$peserta->nama_pt) }}">
                                                 <td class="text-center peserta-no">{{ $loop->iteration }}</td>
@@ -368,6 +368,17 @@
                                                 <td class="text-center" data-sort-value="{{ $statusPelaksanaanRank[$peserta->status_pelaksanaan] }}">
                                                     <span class="badge {{ $statusPelaksanaanClass[$peserta->status_pelaksanaan] }}">{{ $statusPelaksanaanLabels[$peserta->status_pelaksanaan] }}</span>
                                                 </td>
+                                                @foreach (['rencana' => $peserta->jumlah_rencana ?? 0, 'realisasi' => $peserta->jumlah_realisasi ?? 0] as $jenis => $jumlah)
+                                                    <td class="text-center" data-sort-value="{{ (int) $jumlah }}">
+                                                        @if ($jumlah > 0)
+                                                            <button type="button" class="peserta-dokumen" data-kodept="{{ $peserta->kodept }}" data-jenis="{{ $jenis }}">
+                                                                <i class="ri-file-pdf-2-line" aria-hidden="true"></i> {{ $fmt($jumlah) }} dokumen
+                                                            </button>
+                                                        @else
+                                                            <span class="text-muted">–</span>
+                                                        @endif
+                                                    </td>
+                                                @endforeach
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -379,6 +390,8 @@
                                             <th class="text-center">{{ $fmt($dataPesertaList->sum('jumlah_pic')) }}</th>
                                             <th class="text-center">{{ $fmt($dataPesertaList->sum('jumlah_ketua_kelompok')) }}</th>
                                             <th></th>
+                                            <th class="text-center">{{ $fmt($dataPesertaList->sum('jumlah_rencana')) }}</th>
+                                            <th class="text-center">{{ $fmt($dataPesertaList->sum('jumlah_realisasi')) }}</th>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -687,6 +700,36 @@
                             <nav aria-label="Navigasi halaman detail peserta">
                                 <ul id="pesertaDetailPagination" class="pagination pagination-sm"></ul>
                             </nav>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Modal Rencana/Realisasi Kerja PT: daftar dimuat via AJAX (landing.js), pratinjau PDF inline --}}
+    <div class="modal fade" id="modalDokumenKerja" tabindex="-1" aria-labelledby="modalDokumenKerjaTitle" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalDokumenKerjaTitle">Dokumen Kerja</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="dokumen-kerja-status lp-empty mb-0" role="status" aria-live="polite"></p>
+                    <div class="dokumen-kerja-wrap d-none">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0 dokumen-kerja-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="text-center" width="1">No</th>
+                                        <th scope="col" class="text-center">Judul &amp; Keterangan</th>
+                                        <th scope="col" class="text-center">Tanggal Unggah</th>
+                                        <th scope="col" class="text-center">File</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dokumenKerjaTbody"></tbody>
+                            </table>
                         </div>
                     </div>
                 </div>

@@ -20,7 +20,7 @@ class CapaianKpiController extends Controller
         return view($request->ajax() ? 'capaiankpi._tabel' : 'capaiankpi.index', $this->tabel($request, $sampah));
     }
 
-    // Versi landing (modal): tanpa export & detail PTS (memuat kontak ketua kelompok)
+    // Versi landing (modal): tanpa export; detail PTS dibuka sebagai baris collapse (detailPublik)
     public function publik(CapaianKpiRequest $request, PenguranganSampahService $sampah)
     {
         // Hanya bulan yang ada datanya, agar kombinasi key cache terbatas
@@ -51,6 +51,12 @@ class CapaianKpiController extends Controller
             'detail' => $sampah->detailPtKelurahan($request->validated('desa'), $request->validated('kodept'), $bulan),
             'semuaBulan' => $bulan === PenguranganSampahService::SEMUA_BULAN,
         ]);
+    }
+
+    // Landing: isi baris collapse evaluasi PTS (kolom sama dengan detail PTS Capaian Pengurangan Timbulan Sampah publik)
+    public function detailPublik(CapaianKpiDetailRequest $request, PenguranganSampahService $sampah)
+    {
+        return $this->detail($request, $sampah);
     }
 
     private static function labelBulan(?string $bulan): string

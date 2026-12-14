@@ -532,6 +532,128 @@
 
       $pesertaModal.on("hide.bs.modal", stopPesertaDetail);
 
+      // Rencana/Realisasi Kerja per PT: daftar dokumen + pratinjau PDF (iframe dimuat saat dibuka)
+      var $dokumenModal = $("#modalDokumenKerja");
+      var $dokumenStatus = $dokumenModal.find(".dokumen-kerja-status");
+      var $dokumenWrap = $dokumenModal.find(".dokumen-kerja-wrap");
+      var $dokumenTbody = $("#dokumenKerjaTbody");
+      var dokumenLabels = { rencana: "Rencana Kerja", realisasi: "Realisasi Kerja" };
+      var dokumenXhr = null;
+      var dokumenSeq = 0;
+
+      var dokumenMessage = function (text) {
+        $dokumenWrap.addClass("d-none");
+        $dokumenStatus.text(text).removeClass("d-none");
+      };
+
+      // Hanya URL same-origin dari server yang dipakai sebagai href/src
+      var sameOriginUrl = function (url) {
+        return typeof url === "string" && url.indexOf(window.location.origin + "/") === 0 ? url : null;
+      };
+
+      var dokumenRow = function (row, i) {
+        var id = "dokumenPreview" + dokumenSeq + "-" + i;
+        var url = sameOriginUrl(row.url);
+        var $judul = $("<td>").append($('<span class="fw-medium d-block">').text(row.judul || "–"));
+        if (row.keterangan) {
+          $judul.append($('<small class="d-block text-body-secondary dokumen-kerja-ket">').text(row.keterangan));
+        }
+        var $file = $("<td>").append(
+          $('<span class="d-block text-break">').text(row.nama_file || "–"),
+          $('<small class="d-block text-body-secondary mb-1">').text(row.ukuran || "")
+        );
+        if (url) {
+          // Satu tombol: buka/tutup pratinjau PDF di baris collapse
+          $file.append(
+            $('<button type="button" class="btn btn-sm btn-primary dokumen-kerja-preview">')
+              .attr({ "aria-controls": id, "aria-expanded": "false", "data-src": url })
+              .append('<i class="ri-eye-line me-1" aria-hidden="true"></i>', $("<span>").text("Lihat File"))
+          );
+        } else {
+          $file.append($('<small class="text-muted">').text("File tidak tersedia"));
+        }
+        var $preview = $('<tr class="d-none dokumen-kerja-frame-row">').attr("id", id).append(
+          $('<td colspan="4" class="p-2 bg-lighter">').append(
+            $('<iframe class="dokumen-kerja-frame" loading="lazy">').attr("title", "Pratinjau " + (row.judul || row.nama_file || "dokumen"))
+          )
+        );
+        return [
+          $("<tr>").append(
+            $('<td class="text-center">').text(i + 1),
+            $judul,
+            $('<td class="text-center text-nowrap">').text(row.tanggal || "–"),
+            $file
+          )[0],
+          $preview[0]
+        ];
+      };
+
+      var stopDokumen = function () {
+        if (dokumenXhr) {
+          dokumenXhr.abort();
+        }
+        // Hentikan unduhan PDF yang sedang dipratinjau
+        $dokumenTbody.find("iframe").attr("src", "about:blank");
+      };
+
+      $pesertaTbody.on("click", ".peserta-dokumen", function () {
+        var kodept = String($(this).data("kodept"));
+        var jenis = String($(this).data("jenis"));
+        var label = dokumenLabels[jenis] || "Dokumen Kerja";
+        var namaPt = $(this).closest("tr").children("td").eq(2).text().trim();
+
+        stopDokumen();
+        dokumenSeq++;
+        $dokumenTbody.empty();
+        $("#modalDokumenKerjaTitle").text(label + " - " + namaPt);
+        dokumenMessage("Memuat data…");
+        bootstrap.Modal.getOrCreateInstance($dokumenModal[0]).show();
+
+        dokumenXhr = $.getJSON($pesertaTbody.data("dokumen-url"), { kodept: kodept, jenis: jenis })
+          .done(function (res) {
+            var list = (res && Array.isArray(res.data)) ? res.data : [];
+            if (res && res.nama_pt) {
+              $("#modalDokumenKerjaTitle").text(label + " - " + res.nama_pt);
+            }
+            if (!list.length) {
+              dokumenMessage("Belum ada dokumen " + label.toLowerCase() + ".");
+              return;
+            }
+            $dokumenTbody.append($.map(list, function (row, i) { return dokumenRow(row || {}, i); }));
+            $dokumenStatus.addClass("d-none");
+            $dokumenWrap.removeClass("d-none");
+          })
+          .fail(function (xhr, status) {
+            if (status === "abort") {
+              return;
+            }
+            dokumenMessage(xhr.status === 429
+              ? "Terlalu banyak permintaan, coba lagi sebentar."
+              : "Gagal memuat data. Silakan coba lagi.");
+          })
+          .always(function () {
+            dokumenXhr = null;
+          });
+      });
+
+      $dokumenTbody.on("click", ".dokumen-kerja-preview", function () {
+        var $btn = $(this);
+        var $row = $(document.getElementById($btn.attr("aria-controls")));
+        var open = $row.hasClass("d-none");
+        var $frame = $row.find("iframe");
+        // src dipasang saat pertama dibuka agar PDF tidak diunduh sebelum diminta
+        if (open && (!$frame.attr("src") || $frame.attr("src") === "about:blank")) {
+          $frame.attr("src", $btn.data("src"));
+        }
+        $row.toggleClass("d-none", !open);
+        $btn.attr("aria-expanded", open ? "true" : "false")
+          .toggleClass("btn-primary", !open).toggleClass("btn-outline-primary", open)
+          .children("span").text(open ? "Tutup File" : "Lihat File");
+        $btn.children("i").attr("class", (open ? "ri-eye-off-line" : "ri-eye-line") + " me-1");
+      });
+
+      $dokumenModal.on("hide.bs.modal", stopDokumen);
+
       renderPeserta();
     }
 

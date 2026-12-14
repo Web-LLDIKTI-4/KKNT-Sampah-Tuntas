@@ -789,7 +789,8 @@ body.lp {
 }
 
 /* Angka pembuka detail: tampil sebagai link biasa, tanpa latar di state apa pun */
-.peserta-detail {
+.peserta-detail,
+.peserta-dokumen {
     appearance: none;
     padding: 0;
     border: 0;
@@ -806,15 +807,44 @@ body.lp {
 }
 
 .peserta-detail:hover,
-.peserta-detail:focus-visible {
+.peserta-detail:focus-visible,
+.peserta-dokumen:hover,
+.peserta-dokumen:focus-visible {
     color: var(--bs-link-hover-color, var(--bs-primary));
     text-decoration: underline;
 }
 
-.peserta-detail:focus-visible {
+.peserta-detail:focus-visible,
+.peserta-dokumen:focus-visible {
     outline: 2px solid var(--bs-primary);
     outline-offset: 2px;
     border-radius: 2px;
+}
+
+/* Rencana/Realisasi Kerja: tombol jumlah dokumen + pratinjau PDF di modal */
+.peserta-dokumen {
+    white-space: nowrap;
+}
+
+.dokumen-kerja-table td:nth-child(2) {
+    min-width: 14rem;
+}
+
+.dokumen-kerja-table td:nth-child(4) {
+    min-width: 12rem;
+}
+
+.dokumen-kerja-ket {
+    white-space: pre-line;
+}
+
+.dokumen-kerja-frame {
+    display: block;
+    width: 100%;
+    height: min(70vh, 720px);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.375rem;
+    background: #fff;
 }
 
 /* Status Pelaksanaan KKN "Akan Berakhir": oranye (bg-label-warning tema berwarna kuning) */
@@ -1935,4 +1965,10 @@ html.js-reveal [data-reveal].is-visible {
 .ds-placeholder-input {
     height: calc(1.5em + .5rem + 2px);
     border-radius: 6px;
+}
+
+/* Modal Capaian per Kelurahan: tabel evaluasi PTS di baris collapse */
+.kpi-detail-cell .table {
+    --bs-table-bg: #fff;
+    margin-bottom: 0;
 }

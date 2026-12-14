@@ -46,6 +46,8 @@ class DataPesertaSummary
         // Status bergantung tanggal hari ini: jangan cache hasil all() lintas hari
         $selesaiPerPt = DB::table('pelaksanaan_kkn')->whereIn('kodept', $kodept)->pluck('tanggal_selesai', 'kodept');
         $hariIni = today();
+        $jumlahRencanaPerPt = $this->jumlahDokumenPerPt('rencana_kerja', $kodept);
+        $jumlahRealisasiPerPt = $this->jumlahDokumenPerPt('realisasi_kerja', $kodept);
 
         return $kodept->map(fn ($kode) => (object) [
             'kodept' => (string) $kode,
@@ -55,7 +57,19 @@ class DataPesertaSummary
             'jumlah_pic' => (int) ($jumlahPicPerPt[$kode] ?? 0),
             'jumlah_ketua_kelompok' => (int) ($jumlahKetuaPerPt[$kode] ?? 0),
             'status_pelaksanaan' => PelaksanaanKkn::statusPelaksanaan($selesaiPerPt[$kode] ?? null, $hariIni),
+            'jumlah_rencana' => (int) ($jumlahRencanaPerPt[$kode] ?? 0),
+            'jumlah_realisasi' => (int) ($jumlahRealisasiPerPt[$kode] ?? 0),
         ])->sortBy('nama_pt', SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
+    // Jumlah dokumen Rencana/Realisasi Kerja per kodept
+    private function jumlahDokumenPerPt(string $table, Collection $kodept): Collection
+    {
+        return $kodept->isEmpty() ? collect() : DB::table($table)
+            ->whereIn('kodept', $kodept)
+            ->select('kodept', DB::raw('COUNT(*) as total'))
+            ->groupBy('kodept')
+            ->pluck('total', 'kodept');
     }
 
     // Population of mobilisasi status & list: every pj_desa row

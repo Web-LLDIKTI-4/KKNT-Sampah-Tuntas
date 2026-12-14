@@ -353,7 +353,39 @@ class CapaianKpiKelurahanTest extends TestCase
             ->assertDontSee('a. Univ Hijau');
     }
 
-    public function test_guest_can_load_public_table_without_export_and_detail(): void
+    public function test_public_table_has_lazy_collapse_detail_per_pts(): void
+    {
+        $param = ['desa' => $this->d['desa_satu']->id_desa, 'kodept' => $this->d['pt_hijau']->npsn, 'bulan' => PenguranganSampahService::SEMUA_BULAN];
+        $id = 'kpi-detail-'.$this->d['desa_satu']->id_desa.'-'.$this->d['pt_hijau']->npsn;
+
+        $this->get(route('login.capaian-kpi'))->assertOk()
+            ->assertSeeInOrder(['Klaster', 'Detail', 'a. Univ Hijau', 'data-detail-toggle="'.$id.'"', 'id="'.$id.'"'], false)
+            ->assertSee('data-detail-src="'.e(route('login.capaian-kpi.detail', $param)).'"', false)
+            // Isi evaluasi tidak ikut render awal
+            ->assertDontSee('Permasalahan')
+            ->assertDontSee('btn-action-view', false);
+    }
+
+    public function test_guest_can_load_public_detail(): void
+    {
+        CapaianKegiatan::factory()->create(['email' => $this->d['ketua_hijau']->email, 'bulan' => $this->bulan.'-01', 'permasalahan' => '<script>x</script>Masalah Publik']);
+        $this->d['ketua_hijau']->update(['phone' => '081234567890']);
+        $param = ['desa' => $this->d['desa_satu']->id_desa, 'kodept' => $this->d['pt_hijau']->npsn];
+
+        $this->get(route('login.capaian-kpi.detail', $param + ['bulan' => $this->bulan]))->assertOk()
+            ->assertViewIs('capaiankpi._detail')
+            ->assertSeeInOrder(['Permasalahan', 'Solusi', 'Kebutuhan Dukungan', 'Tindak Lanjut', 'Ketua Kelompok', 'No. Kontak'])
+            ->assertSee('Masalah Publik')
+            ->assertDontSee('<script>x</script>', false)
+            ->assertSee('081234567890');
+        $this->get(route('login.capaian-kpi.detail', ['kodept' => $this->d['pt_kosong']->npsn] + $param))->assertOk()
+            ->assertSee('Belum mengisi capaian');
+
+        $this->getJson(route('login.capaian-kpi.detail', ['desa' => 'tidak-ada', 'kodept' => $this->d['pt_hijau']->npsn]))->assertStatus(422)->assertJsonValidationErrors('desa');
+        $this->getJson(route('login.capaian-kpi.detail', $param + ['bulan' => '2026-13']))->assertStatus(422)->assertJsonValidationErrors('bulan');
+    }
+
+    public function test_guest_can_load_public_table_without_export_and_admin_action(): void
     {
         $this->get(route('login.capaian-kpi', ['sort' => 'desa']))
             ->assertOk()

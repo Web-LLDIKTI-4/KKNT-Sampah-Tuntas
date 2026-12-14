@@ -68,7 +68,7 @@ class StatusPelaksanaanLandingTest extends TestCase
         $xpath = new DOMXPath($dom);
 
         foreach ($cases as $key => [, $label, $class]) {
-            $badge = $xpath->query('//tbody[@id="pesertaTbody"]/tr[td[2]="'.$kodeByCase[$key].'"]/td[last()]/span')->item(0);
+            $badge = $xpath->query('//tbody[@id="pesertaTbody"]/tr[td[2]="'.$kodeByCase[$key].'"]/td[8]/span')->item(0);
             $this->assertNotNull($badge, "Badge {$key} tidak ditemukan");
             $this->assertSame($label, trim($badge->textContent));
             $this->assertStringContainsString($class, $badge->getAttribute('class'));

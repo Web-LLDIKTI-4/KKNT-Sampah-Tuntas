@@ -49,6 +49,7 @@ use App\Http\Controllers\PanduanPublikController;
 use App\Http\Controllers\PelaksanaanKknController;
 use App\Http\Controllers\RencanaKerjaController;
 use App\Http\Controllers\RealisasiKerjaController;
+use App\Http\Controllers\DokumenKerjaPublikController;
 use App\Http\Controllers\DesaController;
 use App\Http\Controllers\PjdesaController;
 use App\Http\Controllers\DesaprofileController;
@@ -111,6 +112,7 @@ Route::middleware('guest')->group(function () {
 Route::get('login/laporan', [LoginController::class, 'laporan'])->middleware('throttle:30,1')->name('login.laporan');
 Route::get('login/data-sampah', [RekapsampahController::class, 'publik'])->middleware('throttle:30,1')->name('login.data-sampah');
 Route::get('login/capaian-kpi', [CapaianKpiController::class, 'publik'])->middleware('throttle:30,1')->name('login.capaian-kpi');
+Route::get('login/capaian-kpi/detail', [CapaianKpiController::class, 'detailPublik'])->middleware('throttle:peta')->name('login.capaian-kpi.detail');
 Route::get('login/peta', [LoginController::class, 'peta'])->middleware('throttle:peta')->name('login.peta');
 Route::get('login/peta/filter', [LoginController::class, 'petaFilter'])->middleware('throttle:peta')->name('login.peta.filter');
 // Generate xlsx lebih berat: throttle lebih ketat
@@ -119,6 +121,13 @@ Route::get('login/data-peserta/export', [LoginController::class, 'dataPesertaExp
 
 Route::get('login/peserta', [LoginController::class, 'peserta'])->middleware('throttle:peta')->name('login.peserta');
 Route::get('login/status-list', [LoginController::class, 'statusList'])->middleware('throttle:status-list')->name('login.status-list');
+// Rencana & Realisasi Kerja PT (tabel Perguruan Tinggi Peserta)
+Route::get('login/dokumen-kerja', [DokumenKerjaPublikController::class, 'index'])->middleware('throttle:peta')->name('login.dokumen-kerja');
+Route::get('login/dokumen-kerja/{jenis}/{id}', [DokumenKerjaPublikController::class, 'file'])
+    ->whereIn('jenis', array_keys(DokumenKerjaPublikController::MODELS))
+    ->whereUuid('id')
+    ->middleware('throttle:public-download')
+    ->name('login.dokumen-kerja.file');
 
 Route::middleware('auth')->group(function () {
     Route::get('home', [HomeController::class, 'index'])->name('home');

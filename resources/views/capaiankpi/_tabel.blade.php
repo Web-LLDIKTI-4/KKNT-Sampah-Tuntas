@@ -1,5 +1,5 @@
 {{-- Filter, tabel & pagination Capaian KPI; dimuat ulang lewat public/js/drilldown.js (data-filter-host).
-     $publik (modal landing): tanpa export & detail PTS --}}
+     $publik (modal landing): tanpa export; detail PTS = baris collapse dimuat saat dibuka (drilldown.js) --}}
 @php
     use App\Http\Requests\CapaianKpiRequest;
     use App\Models\PenguranganSampah;
@@ -10,7 +10,7 @@
     $semua = PenguranganSampahService::SEMUA_BULAN;
     $publik ??= false;
     $rute = $publik ? 'login.capaian-kpi' : 'capaian-kpi';
-    $jumlahKolom = $publik ? 9 : 10;
+    $jumlahKolom = 10;
     // per_page 0 (semua) tetap dibawa; default tidak perlu ditulis di URL
     $filterAktif = array_filter([
         'bulan' => $bulan, 'q' => $params['q'], 'sort' => $params['sort'], 'dir' => $params['sort'] ? $params['dir'] : null,
@@ -75,9 +75,7 @@
                         <a href="{{ $sortUrl($kolom) }}" class="table-sort text-reset" title="Urutkan {{ $label }} di tiap kecamatan & kelurahan">{{ $label }}<i class="{{ $sortIcon($kolom) }}" aria-hidden="true"></i></a>
                     </th>
                 @endforeach
-                @unless ($publik)
-                    <th class="text-center" width="1">Aksi</th>
-                @endunless
+                <th class="text-center" width="1">{{ $publik ? 'Detail' : 'Aksi' }}</th>
             </tr>
         </thead>
         <tbody>
@@ -101,9 +99,7 @@
                             <td></td>
                             <td></td>
                             <td class="text-center">@if ($k = $klasterOf($kel->klaster))<span class="badge {{ $k['badge'] }}">{{ $k['label'] }}</span>@else - @endif</td>
-                            @unless ($publik)
-                                <td></td>
-                            @endunless
+                            <td></td>
                         </tr>
                         @forelse ($kel->pt as $pt)
                             <tr>
@@ -116,13 +112,29 @@
                                 <td class="text-center">{{ PenguranganSampah::formatAngka($pt->jumlah_mahasiswa) }}</td>
                                 <td class="text-center">{{ PenguranganSampah::formatAngka($pt->jumlah_dpl) }}</td>
                                 <td class="text-center">@if ($k = $klasterOf($pt->klaster))<span class="badge {{ $k['badge'] }}">{{ $k['label'] }}</span>@else - @endif</td>
-                                @unless ($publik)
                                 <td class="text-center">
-                                    <x-button.icon action="view" :modal="route('capaian-kpi.detail', ['desa' => $kel->id_desa, 'kodept' => $pt->kodept, 'bulan' => $bulan])"
-                                        :title="'Detail '.$pt->nama_pt.' - '.$kel->desa" :aria-label="'Detail '.$pt->nama_pt" />
+                                    @if ($publik)
+                                        @php $detailId = 'kpi-detail-'.$kel->id_desa.'-'.$pt->kodept; @endphp
+                                        <button type="button" class="btn btn-sm btn-icon btn-primary" data-detail-toggle="{{ $detailId }}"
+                                            aria-controls="{{ $detailId }}" aria-expanded="false"
+                                            title="Detail {{ $pt->nama_pt }} - {{ $kel->desa }}" aria-label="Detail {{ $pt->nama_pt }}">
+                                            <i class="ri-eye-line" aria-hidden="true"></i>
+                                        </button>
+                                    @else
+                                        <x-button.icon action="view" :modal="route('capaian-kpi.detail', ['desa' => $kel->id_desa, 'kodept' => $pt->kodept, 'bulan' => $bulan])"
+                                            :title="'Detail '.$pt->nama_pt.' - '.$kel->desa" :aria-label="'Detail '.$pt->nama_pt" />
+                                    @endif
                                 </td>
-                                @endunless
                             </tr>
+                            @if ($publik)
+                                {{-- Evaluasi pendataan sampah PTS: dimuat sekali saat baris dibuka --}}
+                                <tr id="{{ $detailId }}" class="d-none"
+                                    data-detail-src="{{ route('login.capaian-kpi.detail', ['desa' => $kel->id_desa, 'kodept' => $pt->kodept, 'bulan' => $bulan]) }}">
+                                    <td colspan="{{ $jumlahKolom }}" class="bg-lighter text-start kpi-detail-cell" data-detail-body aria-live="polite">
+                                        <span class="text-muted small">Memuat evaluasi…</span>
+                                    </td>
+                                </tr>
+                            @endif
                         @empty
                             <tr>
                                 <td></td>

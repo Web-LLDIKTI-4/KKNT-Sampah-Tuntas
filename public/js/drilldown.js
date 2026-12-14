@@ -4,7 +4,7 @@
  * - Host  : <div data-drilldown="url">; kosong = dimuat saat halaman siap
  * - Root  : [data-drilldown-root data-params='{"bulan","kecamatan","desa"}'] state saat ini
  * - Klik  : [data-drill='{"kecamatan": id}'] / [data-drill='{"desa": id}'] memuat ulang host
- * - Detail: [data-detail-toggle="id-baris"] buka/tutup baris detail
+ * - Detail: [data-detail-toggle="id-baris"] buka/tutup baris detail; baris ber-[data-detail-src] dimuat lazy ke [data-detail-body]
  * - Publik: select[name=klaster], [data-drill-reset], [data-png-download] (html-to-image lazy) — aktif hanya bila elemen ada
  * Tabel dengan filter (mis. resources/views/rekapsampah/_tabel.blade.php):
  * - Host  : <div data-filter-host="url">; select di form[data-filter] memuat ulang host
@@ -145,7 +145,25 @@
     });
 
     $(document).on('click', '[data-detail-toggle]', function () {
-        $(document.getElementById($(this).data('detail-toggle'))).toggleClass('d-none');
+        var $row = $(document.getElementById($(this).data('detail-toggle'))).toggleClass('d-none');
+        var buka = !$row.hasClass('d-none');
+        $(this).attr('aria-expanded', buka ? 'true' : 'false');
+        // [data-detail-src]: isi baris dimuat sekali saat pertama dibuka; gagal = dicoba lagi saat dibuka ulang
+        var src = $row.data('detail-src');
+        if (buka && src && !$row.data('dimuat')) {
+            var $body = $row.find('[data-detail-body]');
+            $row.data('dimuat', true);
+            $.get(src)
+                .done(function (html) {
+                    $body.html(html);
+                })
+                .fail(function (xhr) {
+                    $row.data('dimuat', false);
+                    $body.empty().append($('<span class="text-danger small">').text(xhr.status === 429
+                        ? 'Terlalu banyak permintaan, tutup lalu buka lagi sebentar.'
+                        : 'Gagal memuat detail. Tutup lalu buka lagi untuk mencoba ulang.'));
+                });
+        }
     });
 
     $(document).on('change', '[data-filter-host] form[data-filter] select', function () {
