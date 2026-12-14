@@ -853,8 +853,10 @@ class CapaianPublikTest extends TestCase
         $this->assertEquals(30.0, $pt['kelurahan']->firstWhere('id_desa', $idDesa)->persen);
         $this->assertSame(['Univ Hijau'], $pt['kelompok']->pluck('nama_pt')->all());
 
-        $peta = app(\App\Services\PetaSebaranService::class)->sebaran(['tahun' => (int) substr($this->bulan, 0, 4), 'kodept' => null]);
-        $this->assertSame($this->bulan, $peta['periode']['bulan']);
+        // Peta = total semua bulan dalam tahun (data uji hanya satu bulan)
+        $tahun = (int) substr($this->bulan, 0, 4);
+        $peta = app(\App\Services\PetaSebaranService::class)->sebaran(['tahun' => $tahun, 'kodept' => null]);
+        $this->assertSame($tahun, $peta['periode']['tahun']);
         $this->assertEquals($expectDesa, collect($peta['desa'])->firstWhere('desa', 'Desa Satu')['persen_pengurangan']);
     }
 

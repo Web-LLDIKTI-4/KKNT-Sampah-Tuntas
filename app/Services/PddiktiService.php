@@ -31,7 +31,10 @@ class PddiktiService
     }
 
     /**
-     * @return 'created'|'updated'|'skipped'
+     * Dicocokkan lewat npsn (unik & dirujuk kodept di seluruh aplikasi), cadangan id_sp.
+     * Baris lokal dengan npsn sama tapi id_sp berbeda (mis. data simulasi) ikut diperbarui, bukan bentrok.
+     *
+     * @return 'created'|'updated'|'unchanged'|'skipped'|'failed'
      */
     public function upsert(array $row): string
     {
@@ -40,9 +43,25 @@ class PddiktiService
             return 'skipped';
         }
 
-        $sp = Satuanpendidikan::updateOrCreate(['id_sp' => $data['id_sp']], $data);
+        try {
+            $sp = Satuanpendidikan::where('npsn', $data['npsn'])->first()
+                ?? Satuanpendidikan::find($data['id_sp'])
+                ?? new Satuanpendidikan;
+            $sp->fill($data);
 
-        return $sp->wasRecentlyCreated ? 'created' : 'updated';
+            if ($sp->exists && ! $sp->isDirty()) {
+                return 'unchanged';
+            }
+
+            $created = ! $sp->exists;
+            $sp->save();
+
+            return $created ? 'created' : 'updated';
+        } catch (Throwable $e) {
+            Log::warning('Sinkron PT PDDIKTI gagal', ['npsn' => $data['npsn'], 'id_sp' => $data['id_sp'], 'exception' => $e->getMessage()]);
+
+            return 'failed';
+        }
     }
 
     private function post(string $path, array $payload): ?array

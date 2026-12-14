@@ -501,6 +501,7 @@
                     </div>
                     <div class="peta-filters" role="group" aria-label="Filter peta">
                         <select id="petaTahun" class="form-select form-select-sm" aria-label="Tahun"></select>
+                        <select id="petaBulan" class="form-select form-select-sm" aria-label="Bulan"></select>
                         <select id="petaPt" class="form-select form-select-sm" aria-label="Perguruan tinggi"></select>
                         <button type="button" id="petaReset" class="btn btn-sm btn-outline-secondary">
                             <i class="ri-refresh-line me-1" aria-hidden="true"></i>Reset

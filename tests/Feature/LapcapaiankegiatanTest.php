@@ -7,14 +7,16 @@ use App\Models\CapaianKegiatan;
 use App\Models\Mahasiswa;
 use App\Models\Pjdesa;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\ReadsXlsx;
 use Tests\TestCase;
 
 class LapcapaiankegiatanTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsXlsx, RefreshDatabase;
 
     private function capaian(string $namaKetua): void
     {
@@ -193,5 +195,28 @@ class LapcapaiankegiatanTest extends TestCase
             $this->getJson('lapcapaiankegiatan/listdataserver?draw=1&start=0&length=1', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
         }
         $this->getJson('lapcapaiankegiatan/listdataserver?draw=1&start=0&length=1', ['X-Requested-With' => 'XMLHttpRequest'])->assertStatus(429);
+    }
+
+    public function test_filter_bulan_applies_to_list_and_export_with_semua_bulan(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->loginAs('admin');
+        CapaianKegiatan::factory()->create(['email' => 'okt@pps.test', 'bulan' => '2026-10-01', 'permasalahan' => 'Masalah Okt']);
+        CapaianKegiatan::factory()->create(['email' => 'nov@pps.test', 'bulan' => '2026-11-01', 'permasalahan' => 'Masalah Nov']);
+
+        $this->get('lapcapaiankegiatan/listdata')->assertOk()
+            ->assertSee('Semua Bulan')->assertSee('value="2026-10"', false)->assertSee('value="2026-11"', false);
+
+        $email = fn (string $query) => array_column($this->getJson('lapcapaiankegiatan/listdataserver?draw=1&start=0&length=10'.$query, ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->json('data'), 'email');
+        $this->assertSame(['okt@pps.test'], $email('&bulan=2026-10'));
+        $this->assertSame(['nov@pps.test', 'okt@pps.test'], $email('&bulan='));
+        $this->assertSame(['nov@pps.test', 'okt@pps.test'], $email('&bulan=semua'));
+
+        $ws = $this->xlsxFromResponse($this->get('lapcapaiankegiatan/export?bulan=2026-11'));
+        $header = $this->headerRow($ws);
+        $this->assertSame(['Masalah Nov'], $this->dataColumn($ws, array_search('Permasalahan', $header, true)));
+        $this->assertStringContainsString('November 2026', (string) $ws->getCell('A2')->getValue());
+        $this->assertCount(2, $this->dataRows($this->xlsxFromResponse($this->get('lapcapaiankegiatan/export'))));
     }
 }

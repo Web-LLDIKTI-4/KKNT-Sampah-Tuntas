@@ -1,3 +1,6 @@
+<div class="row mb-3">
+    <x-filter.bulan :options="$bulanOptions" />
+</div>
 <div class="row">
     <div class="col-12 table-responsive">
         <x-datatable id="dataTable" tableClass="table table-bordered table-sm">

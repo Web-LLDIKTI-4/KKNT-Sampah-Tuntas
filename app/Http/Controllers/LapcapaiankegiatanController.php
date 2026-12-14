@@ -3,7 +3,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesDataTablesOrder;
 use App\Models\Mahasiswa;
+use App\Support\BulanFilter;
 use App\Support\XlsxStreamer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Session;
 use App\Models\CapaianKegiatan;
@@ -20,9 +22,11 @@ class LapcapaiankegiatanController extends Controller
     {
         return view('lapcapaiankegiatan.index');
     }
-    public function listdata()
+    public function listdata(Request $request)
     {
-        return view('lapcapaiankegiatan.listdata');
+        return view('lapcapaiankegiatan.listdata', [
+            'bulanOptions' => BulanFilter::options($this->scoped($request), 'capaian_kegiatan.bulan'),
+        ]);
     }
     public function listdataserver(Request $request)
     {
@@ -74,21 +78,34 @@ class LapcapaiankegiatanController extends Controller
             XlsxStreamer::column('Tindak Lanjut', fn ($row) => CapaianKegiatan::STATUS[$row->status_capaian] ?? CapaianKegiatan::STATUS['N'], 14),
             XlsxStreamer::column('Tautan', 'tautan', 30),
         ]))
-            ->info(['Kata kunci' => $request->input('search.value')])
+            ->info(['Bulan' => BulanFilter::label(BulanFilter::fromRequest()), 'Kata kunci' => $request->input('search.value')])
             ->download('evaluasi_pendataan_sampah_'.date('Y-m-d_H-i-s').'.xlsx', $query->lazy(self::EXPORT_CHUNK));
     }
 
     // Call after sanitizeDataTablesInput(); scope, search & order shared by list and export
     private function table(Request $request): EloquentDataTable
     {
-        $user = $request->user();
         // Only columns shown in the view; blocks dotted relation names like user.password
         $whitelist = ['bulan', 'pjdesa', 'permasalahan', 'solusi', 'kendala', 'status_capaian', 'tautan'];
-        $query = CapaianKegiatan::query()
+        $query = $this->scoped($request)
             ->with(['pjdesa.desa.kecamatan', 'pjdesa.mahasiswa.user.locationProgram'])
             // Urutan default hanya bila user tidak memilih kolom (agar sort user tidak jadi urutan kedua)
             ->when(! $this->hasClientOrder($whitelist), fn ($q) => $q
                 ->orderByDesc('capaian_kegiatan.bulan')->orderByDesc('capaian_kegiatan.created_at'));
+        BulanFilter::apply($query, 'capaian_kegiatan.bulan', BulanFilter::fromRequest());
+
+        // Kolom turunan: search/order dipetakan ke relasi agar tidak jadi "Unknown column"
+        return DataTables::eloquent($query)
+            ->filterColumn('pjdesa', fn ($q, $keyword) => $this->whereRelatedLike($q, 'pjdesa.mahasiswa', 'nama', $keyword))
+            ->orderColumn('pjdesa', '(SELECT m.nama FROM pj_desa pj JOIN mahasiswa m ON m.email = pj.email WHERE pj.email = capaian_kegiatan.email ORDER BY m.id_mahasiswa DESC LIMIT 1) $1')
+            ->whitelist($whitelist);
+    }
+
+    // Data yang boleh dilihat role login (dpl: bimbingannya, pt: mahasiswanya)
+    private function scoped(Request $request): Builder
+    {
+        $user = $request->user();
+        $query = CapaianKegiatan::query();
 
         if ($user->role === 'dpl') {
             $query->whereHas('dplMentoring', fn ($q) => $q->where('email_dpl', $user->email));
@@ -98,10 +115,6 @@ class LapcapaiankegiatanController extends Controller
             $query->whereIn('email', Mahasiswa::visibleTo($user)->select('email'));
         }
 
-        // Kolom turunan: search/order dipetakan ke relasi agar tidak jadi "Unknown column"
-        return DataTables::eloquent($query)
-            ->filterColumn('pjdesa', fn ($q, $keyword) => $this->whereRelatedLike($q, 'pjdesa.mahasiswa', 'nama', $keyword))
-            ->orderColumn('pjdesa', '(SELECT m.nama FROM pj_desa pj JOIN mahasiswa m ON m.email = pj.email WHERE pj.email = capaian_kegiatan.email ORDER BY m.id_mahasiswa DESC LIMIT 1) $1')
-            ->whitelist($whitelist);
+        return $query;
     }
 }

@@ -12,6 +12,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 use App\Http\Controllers\Concerns\HandlesDataTablesOrder;
+use App\Http\Controllers\Concerns\ListsDokumenKerja;
 use App\Http\Controllers\Concerns\RespondsWithJson;
 use App\Http\Requests\Pt\RencanaKerjaRequest;
 use App\Models\RencanaKerja;
@@ -21,7 +22,7 @@ use App\Support\FileSize;
 
 class RencanaKerjaController extends Controller
 {
-    use HandlesDataTablesOrder, RespondsWithJson;
+    use HandlesDataTablesOrder, ListsDokumenKerja, RespondsWithJson;
 
     private const METADATA_FIELDS = ['judul', 'keterangan'];
 
@@ -40,6 +41,8 @@ class RencanaKerjaController extends Controller
 
         return view('rencanakerja.listdata', [
             'showPt' => in_array($request->user()->role, RencanaKerja::ALL_PT_ROLES, true),
+            'bulanOptions' => $this->dokumenBulanOptions($request),
+            'canExport' => $request->user()->role === 'admin',
         ]);
     }
 
@@ -50,23 +53,33 @@ class RencanaKerjaController extends Controller
         $this->sanitizeDataTablesInput();
 
         $user = $request->user();
-        $query = RencanaKerja::visibleTo($user)
-            ->with(['pt:npsn,nm_lemb', 'uploader:id,name'])
-            ->select('rencana_kerja.*');
 
-        return DataTables::of($query)
+        return $this->dokumenDataTable($request)
             ->addIndexColumn()
             ->addColumn('pt', fn (RencanaKerja $row) => e($row->pt?->nm_lemb ?? $row->kodept))
             ->editColumn('judul', fn (RencanaKerja $row) => $this->renderJudulCell($row))
             ->addColumn('file', fn (RencanaKerja $row) => $this->renderFileCell($row))
             ->editColumn('created_at', fn (RencanaKerja $row) => $this->renderUploadedCell($row))
             ->addColumn('action', fn (RencanaKerja $row) => $this->renderActionCell($user, $row))
-            // Hanya kolom tampil yang boleh dicari/diurutkan (cegah blind search ke uploader.*, file_path)
-            ->whitelist(['pt.nm_lemb', 'judul', 'nama_file', 'created_at'])
             ->rawColumns(['judul', 'file', 'created_at', 'action'])
             // Jangan kirim path internal storage & data mentah lain ke browser
             ->only(['DT_RowIndex', 'pt', 'judul', 'file', 'created_at', 'action'])
             ->make(true);
+    }
+
+    protected function dokumenModel(): string
+    {
+        return RencanaKerja::class;
+    }
+
+    protected function dokumenJudul(): string
+    {
+        return 'Rencana Kerja';
+    }
+
+    protected function dokumenViewRoute(): string
+    {
+        return 'rencanakerja.view';
     }
 
     public function tambah()

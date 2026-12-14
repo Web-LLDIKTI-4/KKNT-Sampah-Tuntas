@@ -85,7 +85,7 @@ class PetaSebaranTest extends TestCase
         Mahasiswa_lokasi::create(['tahun' => $tahun, 'id_mahasiswa' => $dup->id_mahasiswa, 'id_desa' => $ramai->id_desa, 'user_in_up' => 'x']);
 
         $response = $this->getJson(route('login.peta'))->assertOk()
-            ->assertJsonPath('filter', ['tahun' => $tahun, 'kodept' => null])
+            ->assertJsonPath('filter', ['tahun' => $tahun, 'bulan' => null, 'kodept' => null])
             ->assertJsonPath('mode', 'all')
             ->assertJsonPath('summary', ['total_mahasiswa' => 12, 'total_label' => '12+', 'jumlah_desa' => 2, 'jumlah_kecamatan' => 2, 'desa_tersamar' => 1,
                 'belum_dipetakan' => [['desa' => 'Gamma', 'kecamatan' => $tanpaKoordinat->kecamatan->kecamatan]], 'jumlah_belum_dipetakan' => 1])
@@ -129,7 +129,7 @@ class PetaSebaranTest extends TestCase
         $this->penempatan(Desa::factory()->create(['desa' => 'D99', 'latitude' => -6.2, 'longitude' => 107.2]), $tahun - 1, 9, ['kodept' => $pt->npsn]);
 
         $response = $this->getJson(route('login.peta', ['kodept' => '041001']))->assertOk()
-            ->assertJsonPath('filter', ['tahun' => $tahun, 'kodept' => '041001'])
+            ->assertJsonPath('filter', ['tahun' => $tahun, 'bulan' => null, 'kodept' => '041001'])
             ->assertJsonPath('mode', 'pt')
             ->assertJsonPath('summary', ['total_mahasiswa' => 7, 'total_label' => '7+', 'jumlah_desa' => 2, 'jumlah_kecamatan' => 2, 'desa_tersamar' => 1,
                 'belum_dipetakan' => [], 'jumlah_belum_dipetakan' => 0])
@@ -157,7 +157,7 @@ class PetaSebaranTest extends TestCase
                 'belum_dipetakan' => [], 'jumlah_belum_dipetakan' => 0]);
     }
 
-    public function test_persen_pengurangan_per_desa_and_kecamatan_from_last_month_of_tahun(): void
+    public function test_persen_pengurangan_per_desa_and_kecamatan_total_semua_bulan_tahun(): void
     {
         $tahun = (int) date('Y');
         $pt1 = Satuanpendidikan::factory()->create(['npsn' => '041001']);
@@ -182,30 +182,27 @@ class PetaSebaranTest extends TestCase
         $this->logSampah($mA, $tahun.'-03-10', 23.5);
         $this->logSampah($mG, $tahun.'-03-10', 33.5);
         $this->logSampah($mB, $tahun.'-03-10', 10);
-        // PT3 hanya punya input bulan lebih lama dari periode global
         $this->logSampah($mLama, $tahun.'-01-10', 70);
-        // Tahun lain tidak menggeser periode
+        // Tahun lain hanya ikut di "semua tahun"
         $this->logSampah($mB, ($tahun + 1).'-01-10', 50);
 
+        // Alfa = 1 - (10 + 76.5 + 30) / 300; Kec A = Alfa + Gamma = 1 - 183 / 400
         $response = $this->getJson(route('login.peta'))->assertOk()
-            ->assertJsonPath('periode.bulan', $tahun.'-03')
+            ->assertJsonPath('periode', ['tahun' => $tahun, 'bulan' => null, 'label' => 'Tahun '.$tahun])
             ->assertJsonPath('kecamatan', [
-                ['kecamatan' => 'Kec A', 'persen_pengurangan' => 28.5],
+                ['kecamatan' => 'Kec A', 'persen_pengurangan' => 54.25],
                 ['kecamatan' => 'Kec B', 'persen_pengurangan' => 10],
                 ['kecamatan' => 'Kec C', 'persen_pengurangan' => null],
             ]);
-        $this->assertSame([23.5, 10, null], array_column($response->json('desa'), 'persen_pengurangan'));
-        $this->assertNotEmpty($response->json('periode.label'));
+        $this->assertSame([61.17, 10, null], array_column($response->json('desa'), 'persen_pengurangan'));
         $this->assertStringNotContainsString($mA->email, $response->getContent());
 
-        // kodept memfilter persen desa & kecamatan
+        // kodept memfilter persen desa & kecamatan (semua bulan PT itu)
         $this->getJson(route('login.peta', ['kodept' => '041001']))->assertOk()
-            ->assertJsonPath('desa.0.persen_pengurangan', 23.5)
-            ->assertJsonPath('kecamatan', [['kecamatan' => 'Kec A', 'persen_pengurangan' => 23.5]]);
+            ->assertJsonPath('desa.0.persen_pengurangan', 56.75)
+            ->assertJsonPath('kecamatan', [['kecamatan' => 'Kec A', 'persen_pengurangan' => 56.75]]);
 
-        // Periode basis PT (sama dengan dashboard PT): bulan terakhir input PT itu sendiri
         $this->getJson(route('login.peta', ['kodept' => '043003']))->assertOk()
-            ->assertJsonPath('periode.bulan', $tahun.'-01')
             ->assertJsonPath('desa.0.persen_pengurangan', 70)
             ->assertJsonPath('kecamatan', [['kecamatan' => 'Kec A', 'persen_pengurangan' => 70]]);
 
@@ -214,6 +211,51 @@ class PetaSebaranTest extends TestCase
             ->assertJsonPath('periode', null);
         $this->assertSame([null], array_values(array_unique(array_column($lalu->json('desa'), 'persen_pengurangan'))));
         $this->assertSame([null], array_values(array_unique(array_column($lalu->json('kecamatan'), 'persen_pengurangan'))));
+
+        // Semua tahun: log tahun depan ikut (Beta = 1 - 140 / 200), mahasiswa semua tahun dihitung
+        $semua = $this->getJson(route('login.peta', ['tahun' => 'semua']))->assertOk()
+            ->assertJsonPath('filter', ['tahun' => null, 'bulan' => null, 'kodept' => null])
+            ->assertJsonPath('periode', ['tahun' => null, 'bulan' => null, 'label' => 'Semua Tahun'])
+            ->assertJsonPath('kecamatan.1', ['kecamatan' => 'Kec B', 'persen_pengurangan' => 30]);
+        $this->assertSame([61.17, 30, null], array_column($semua->json('desa'), 'persen_pengurangan'));
+        $this->assertSame([4, 4, 0], array_column($semua->json('desa'), 'jumlah_mahasiswa'));
+    }
+
+    public function test_filter_bulan_membatasi_persen_ke_bulan_terpilih(): void
+    {
+        $tahun = (int) date('Y');
+        $kec = Kecamatan::factory()->create(['kecamatan' => 'Kec A']);
+        $a = Desa::factory()->create(['desa' => 'Alfa', 'id_kecamatan' => $kec->id_kecamatan, 'latitude' => -6.1, 'longitude' => 107.1]);
+        $lp = LokasiProgram::factory()->create(['koefisien_timbulan_sampah' => 1])->id;
+        $m = $this->penempatan($a, $tahun, 3, ['location_program' => $lp]);
+        $this->logSampah($m, $tahun.'-02-10', 90);
+        $this->logSampah($m, $tahun.'-03-10', 20);
+
+        // Semua bulan: 1 - (10 + 80) / 200
+        $this->getJson(route('login.peta'))->assertOk()->assertJsonPath('desa.0.persen_pengurangan', 55);
+
+        $this->getJson(route('login.peta', ['bulan' => 3]))->assertOk()
+            ->assertJsonPath('filter', ['tahun' => $tahun, 'bulan' => 3, 'kodept' => null])
+            ->assertJsonPath('periode', ['tahun' => $tahun, 'bulan' => $tahun.'-03', 'label' => 'Maret '.$tahun])
+            ->assertJsonPath('desa.0.persen_pengurangan', 20)
+            ->assertJsonPath('desa.0.jumlah_mahasiswa', 3)
+            ->assertJsonPath('kecamatan.0.persen_pengurangan', 20);
+
+        // Bulan tanpa data: persen & periode null, mahasiswa tetap terhitung
+        $this->getJson(route('login.peta', ['bulan' => 7]))->assertOk()
+            ->assertJsonPath('periode', null)
+            ->assertJsonPath('desa.0.persen_pengurangan', null)
+            ->assertJsonPath('desa.0.jumlah_mahasiswa', 3);
+
+        // Semua tahun: bulan diabaikan
+        $this->getJson(route('login.peta', ['tahun' => 'semua', 'bulan' => 3]))->assertOk()
+            ->assertJsonPath('filter.bulan', null)
+            ->assertJsonPath('desa.0.persen_pengurangan', 55);
+
+        foreach ([0, 13, 'abc', '03'] as $invalid) {
+            $this->getJson(route('login.peta', ['bulan' => $invalid]))->assertStatus(422)->assertJsonValidationErrors('bulan');
+        }
+        $this->getJson(route('login.peta', ['bulan' => ['3']]))->assertStatus(422)->assertJsonValidationErrors('bulan');
     }
 
     public function test_kecamatan_diurutkan_berdasarkan_nama_tanpa_peduli_persen_dan_huruf_besar(): void
@@ -275,7 +317,7 @@ class PetaSebaranTest extends TestCase
             ->assertJsonPath('desa', []);
     }
 
-    public function test_desa_dengan_bulan_terakhir_lebih_lama_dari_periode_global_tetap_berpersen(): void
+    public function test_kecamatan_agregat_semua_bulan_bukan_rata_rata_desa(): void
     {
         $tahun = (int) date('Y');
         $pt2 = Satuanpendidikan::factory()->create(['npsn' => '042002']);
@@ -296,16 +338,14 @@ class PetaSebaranTest extends TestCase
         $this->logSampah($mC, $tahun.'-02-10', 40);
 
         $response = $this->getJson(route('login.peta'))->assertOk()
-            ->assertJsonPath('periode.bulan', $tahun.'-03')
-            // Kec 1 = 1 - (80 + 30) / 200 (agregat, bukan rata-rata persen desa)
+            // Kec 1 = 1 - (80 + 30) / 200; Kec 2 = 1 - (10 + 60) / 200 (semua bulan)
             ->assertJsonPath('kecamatan', [
                 ['kecamatan' => 'Kec 1', 'persen_pengurangan' => 45],
-                ['kecamatan' => 'Kec 2', 'persen_pengurangan' => 40],
+                ['kecamatan' => 'Kec 2', 'persen_pengurangan' => 65],
             ]);
-        $this->assertEquals([20, 70, 40], array_column($response->json('desa'), 'persen_pengurangan'));
+        $this->assertEquals([20, 70, 65], array_column($response->json('desa'), 'persen_pengurangan'));
 
         $this->getJson(route('login.peta', ['kodept' => '042002']))->assertOk()
-            ->assertJsonPath('periode.bulan', $tahun.'-01')
             ->assertJsonPath('desa.0.persen_pengurangan', 70)
             ->assertJsonPath('kecamatan', [['kecamatan' => 'Kec 1', 'persen_pengurangan' => 70]]);
     }
@@ -343,7 +383,7 @@ class PetaSebaranTest extends TestCase
         $this->assertEqualsWithDelta(40, $svc->totalPer('desa', ['bulan' => $tahun.'-02'])[$c->id_desa]->persen_pengurangan, 0.01);
     }
 
-    public function test_periode_label_always_indonesian(): void
+    public function test_periode_label_mengikuti_filter_tahun(): void
     {
         $tahun = (int) date('Y');
         app()->setLocale('en');
@@ -351,7 +391,9 @@ class PetaSebaranTest extends TestCase
         $this->logSampah($m, $tahun.'-05-10', 20);
 
         $this->getJson(route('login.peta'))->assertOk()
-            ->assertJsonPath('periode.label', 'Mei '.$tahun);
+            ->assertJsonPath('periode.label', 'Tahun '.$tahun);
+        $this->getJson(route('login.peta', ['tahun' => 'semua']))->assertOk()
+            ->assertJsonPath('periode.label', 'Semua Tahun');
     }
 
     public function test_sebaran_query_count_is_bounded(): void
@@ -389,7 +431,7 @@ class PetaSebaranTest extends TestCase
 
         // Param v2 (kecamatan/prodi) diabaikan, bukan 422
         $this->getJson(route('login.peta', ['id_kecamatan' => 'bukan-uuid', 'prodi' => 'Fiktif']))->assertOk()
-            ->assertJsonPath('filter', ['tahun' => $tahun, 'kodept' => null])
+            ->assertJsonPath('filter', ['tahun' => $tahun, 'bulan' => null, 'kodept' => null])
             ->assertJsonPath('desa.0.jumlah_mahasiswa', 9)
             ->assertJsonPath('desa.1.jumlah_mahasiswa', 0);
     }
@@ -402,6 +444,7 @@ class PetaSebaranTest extends TestCase
 
         $this->getJson(route('login.peta', ['tahun' => 1999]))->assertStatus(422)->assertJsonValidationErrors('tahun');
         $this->getJson(route('login.peta', ['tahun' => 'abc']))->assertStatus(422)->assertJsonValidationErrors('tahun');
+        $this->getJson(route('login.peta', ['tahun' => [(string) date('Y')]]))->assertStatus(422)->assertJsonValidationErrors('tahun');
         $this->getJson(route('login.peta', ['kodept' => '049999']))->assertStatus(422)->assertJsonValidationErrors('kodept');
         $this->getJson(route('login.peta', ['kodept' => '41001']))->assertStatus(422)->assertJsonValidationErrors('kodept');
         $this->getJson(route('login.peta', ['kodept' => ['041001']]))->assertStatus(422)->assertJsonValidationErrors('kodept');

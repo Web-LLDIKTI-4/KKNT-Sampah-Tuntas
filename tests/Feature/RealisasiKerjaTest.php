@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\ReadsXlsx;
 use Tests\TestCase;
 
 use App\Models\Desa;
@@ -20,7 +22,7 @@ use App\Models\User;
 
 class RealisasiKerjaTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsXlsx, RefreshDatabase;
 
     private const AJAX = ['X-Requested-With' => 'XMLHttpRequest'];
 
@@ -725,5 +727,69 @@ class RealisasiKerjaTest extends TestCase
         $this->ptA->delete();
 
         $this->assertDatabaseMissing('realisasi_kerja', ['id_realisasi_kerja' => $realisasiKerja->id_realisasi_kerja]);
+    }
+
+    // --- Filter bulan & export (admin) ---
+
+    public function test_filter_bulan_on_upload_date_with_semua_bulan_option(): void
+    {
+        $this->createWithFile($this->ptA, ['judul' => 'Judul Okt', 'keterangan' => null, 'created_at' => '2026-10-31 23:59:59']);
+        $this->createWithFile($this->ptB, ['judul' => 'Judul Nov', 'keterangan' => null, 'created_at' => '2026-11-01 00:00:00']);
+        $this->loginAs('admin');
+
+        $this->get('realisasikerja/listdata')->assertOk()
+            ->assertSee('Semua Bulan')->assertSee('value="2026-11"', false)->assertSee('Oktober 2026');
+
+        $judul = fn (string $query) => collect($this->getJson('realisasikerja/listdataserver?draw=1&start=0&length=50'.$query, self::AJAX)
+            ->assertOk()->json('data'))->pluck('judul')->map(fn ($html) => strip_tags($html))->sort()->values()->all();
+
+        $this->assertSame(['Judul Okt'], $judul('&bulan=2026-10'));
+        $this->assertSame(['Judul Nov'], $judul('&bulan=2026-11'));
+        // Kosong / tidak valid = semua bulan
+        $this->assertSame(['Judul Nov', 'Judul Okt'], $judul('&bulan='));
+        $this->assertSame(['Judul Nov', 'Judul Okt'], $judul('&bulan=2026-13'));
+        $this->assertSame(['Judul Nov', 'Judul Okt'], $judul('&bulan[]=2026-10'));
+    }
+
+    public function test_pt_bulan_options_only_from_own_rows(): void
+    {
+        $this->createWithFile($this->ptA, ['created_at' => '2026-10-05 10:00:00']);
+        $this->createWithFile($this->ptB, ['created_at' => '2026-08-05 10:00:00']);
+        $this->loginPt($this->ptA);
+
+        $this->get('realisasikerja/listdata')->assertOk()
+            ->assertSee('value="2026-10"', false)->assertDontSee('value="2026-08"', false)
+            ->assertDontSee(route('realisasikerja.export'), false);
+    }
+
+    public function test_admin_export_follows_bulan_filter(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->createWithFile($this->ptA, ['judul' => 'Judul Okt', 'keterangan' => 'Ket A', 'created_at' => '2026-10-10 08:00:00']);
+        $this->createWithFile($this->ptB, ['judul' => 'Judul Nov', 'created_at' => '2026-11-10 08:00:00']);
+        $this->loginAs('admin');
+
+        $this->get('realisasikerja/listdata')->assertOk()->assertSee(route('realisasikerja.export'), false);
+
+        $ws = $this->xlsxFromResponse($this->get('realisasikerja/export?bulan=2026-10'), '/realisasi_kerja_.+\.xlsx/');
+        $header = $this->headerRow($ws);
+        $this->assertContains('Judul', $header);
+        $this->assertNotContains('file_path', $header);
+        $this->assertSame(['Judul Okt'], $this->dataColumn($ws, array_search('Judul', $header, true)));
+        $this->assertSame([$this->ptA->npsn], $this->dataColumn($ws, array_search('Kode PT', $header, true)));
+        $this->assertStringContainsString('Oktober 2026', (string) $ws->getCell('A2')->getValue());
+
+        $ws = $this->xlsxFromResponse($this->get('realisasikerja/export'));
+        $this->assertCount(2, $this->dataRows($ws));
+    }
+
+    // Middleware role mengalihkan role lain ke home (tanpa file)
+    public function test_export_is_admin_only(): void
+    {
+        $this->createWithFile($this->ptA);
+        foreach (['pt', 'kepala', 'pemda', 'dpl', 'mahasiswa'] as $role) {
+            $role === 'pt' ? $this->loginPt($this->ptA) : $this->loginScoped($role, $this->ptA);
+            $this->get('realisasikerja/export')->assertRedirect(route('home'));
+        }
     }
 }

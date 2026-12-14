@@ -20,7 +20,9 @@ class PetaSebaranRequest extends FormRequest
 
         // Hanya nilai dari daftar opsi, agar kombinasi key cache terbatas
         return [
-            'tahun' => ['nullable', 'integer', Rule::in($options['tahun'])],
+            'tahun' => ['nullable', 'string', Rule::in([...array_map('strval', $options['tahun']), PetaSebaranService::SEMUA_TAHUN])],
+            // 1–12; kosong = semua bulan
+            'bulan' => ['nullable', 'string', Rule::in(array_map('strval', range(1, 12)))],
             'kodept' => ['nullable', 'string', 'max:20', Rule::in(array_column($options['pt'], 'kodept'))],
         ];
     }
@@ -30,10 +32,16 @@ class PetaSebaranRequest extends FormRequest
         return Cache::remember(PetaSebaranService::FILTER_CACHE_KEY, now()->addMinutes(10), fn () => app(PetaSebaranService::class)->options());
     }
 
+    // tahun: kosong = tahun berjalan, 'semua' = null (semua tahun); bulan hanya berlaku bila tahun dipilih
     public function filter(): array
     {
+        $tahun = $this->validated('tahun');
+        $tahun = $tahun === PetaSebaranService::SEMUA_TAHUN ? null : (int) ($tahun ?? date('Y'));
+        $bulan = $this->validated('bulan');
+
         return [
-            'tahun' => (int) ($this->validated('tahun') ?? date('Y')),
+            'tahun' => $tahun,
+            'bulan' => $tahun === null || $bulan === null ? null : (int) $bulan,
             'kodept' => $this->validated('kodept'),
         ];
     }

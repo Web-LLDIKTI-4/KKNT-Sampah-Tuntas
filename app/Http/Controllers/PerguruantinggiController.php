@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\HandlesDataTablesOrder;
 use App\Http\Requests\Admin\KodeptRequest;
 use App\Models\Satuanpendidikan;
 use App\Services\PddiktiService;
+use App\Services\PetaSebaranService;
 use Illuminate\Http\Request;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -43,15 +44,22 @@ class PerguruantinggiController extends Controller
             return response()->json(['success' => false, 'messages' => 'Koneksi ke PDDIKTI error!', 'errors' => 'Koneksi ke PDDIKTI error!']);
         }
 
-        $count = ['created' => 0, 'updated' => 0, 'skipped' => 0];
+        $count = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'failed' => 0];
         foreach ($rows as $row) {
             $count[$this->pddikti->upsert((array) $row)]++;
         }
 
-        return response()->json([
-            'success' => true,
-            'messages' => $count['updated'].' Data berhasil di update dan '.$count['created'].' Data berhasil disimpan!',
-        ]);
+        // Nama PT di peta/landing dibaca dari cache
+        if ($count['created'] + $count['updated'] > 0) {
+            PetaSebaranService::flushCache();
+        }
+
+        $pesan = $count['created'].' data baru, '.$count['updated'].' data diperbarui, '.$count['unchanged'].' data tidak berubah.';
+        if ($count['failed'] > 0) {
+            $pesan .= ' '.$count['failed'].' data gagal disinkronkan (detail di log).';
+        }
+
+        return response()->json(['success' => true, 'messages' => $pesan]);
     }
 
     public function tambah()
@@ -72,7 +80,8 @@ class PerguruantinggiController extends Controller
 
         return match ($status) {
             'created' => response()->json(['success' => true, 'messages' => 'Data perguruan tinggi berhasil dimasukkan']),
-            'updated' => response()->json(['success' => true, 'messages' => 'Data perguruan tinggi berhasil diupdate']),
+            'updated', 'unchanged' => response()->json(['success' => true, 'messages' => 'Data perguruan tinggi berhasil diupdate']),
+            'failed' => response()->json(['success' => false, 'messages' => 'Data perguruan tinggi gagal disimpan, silakan coba lagi']),
             default => response()->json(['success' => false, 'messages' => 'Data perguruan tinggi tidak ditemukan di PDDIKTI']),
         };
     }

@@ -71,7 +71,7 @@ class LoginController extends Controller
     {
         $filter = $request->filter();
 
-        $key = 'login.peta.v8.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.$filter['tahun'].'.'.($filter['kodept'] ?? 'all');
+        $key = 'login.peta.v10.'.Cache::get(PetaSebaranService::VERSION_CACHE_KEY, 1).'.'.($filter['tahun'] ?? PetaSebaranService::SEMUA_TAHUN).'.'.($filter['bulan'] ?? 'all').'.'.($filter['kodept'] ?? 'all');
 
         return response()->json(PenguranganSampah::rememberSampah($key, fn () => $peta->sebaran($filter)));
     }

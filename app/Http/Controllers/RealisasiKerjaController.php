@@ -12,6 +12,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 use App\Http\Controllers\Concerns\HandlesDataTablesOrder;
+use App\Http\Controllers\Concerns\ListsDokumenKerja;
 use App\Http\Controllers\Concerns\RespondsWithJson;
 use App\Http\Requests\Pt\RealisasiKerjaRequest;
 use App\Models\RealisasiKerja;
@@ -21,7 +22,7 @@ use App\Support\FileSize;
 
 class RealisasiKerjaController extends Controller
 {
-    use HandlesDataTablesOrder, RespondsWithJson;
+    use HandlesDataTablesOrder, ListsDokumenKerja, RespondsWithJson;
 
     private const METADATA_FIELDS = ['judul', 'keterangan'];
 
@@ -40,6 +41,8 @@ class RealisasiKerjaController extends Controller
 
         return view('realisasikerja.listdata', [
             'showPt' => in_array($request->user()->role, RealisasiKerja::ALL_PT_ROLES, true),
+            'bulanOptions' => $this->dokumenBulanOptions($request),
+            'canExport' => $request->user()->role === 'admin',
         ]);
     }
 
@@ -50,23 +53,33 @@ class RealisasiKerjaController extends Controller
         $this->sanitizeDataTablesInput();
 
         $user = $request->user();
-        $query = RealisasiKerja::visibleTo($user)
-            ->with(['pt:npsn,nm_lemb', 'uploader:id,name'])
-            ->select('realisasi_kerja.*');
 
-        return DataTables::of($query)
+        return $this->dokumenDataTable($request)
             ->addIndexColumn()
             ->addColumn('pt', fn (RealisasiKerja $row) => e($row->pt?->nm_lemb ?? $row->kodept))
             ->editColumn('judul', fn (RealisasiKerja $row) => $this->renderJudulCell($row))
             ->addColumn('file', fn (RealisasiKerja $row) => $this->renderFileCell($row))
             ->editColumn('created_at', fn (RealisasiKerja $row) => $this->renderUploadedCell($row))
             ->addColumn('action', fn (RealisasiKerja $row) => $this->renderActionCell($user, $row))
-            // Hanya kolom tampil yang boleh dicari/diurutkan (cegah blind search ke uploader.*, file_path)
-            ->whitelist(['pt.nm_lemb', 'judul', 'nama_file', 'created_at'])
             ->rawColumns(['judul', 'file', 'created_at', 'action'])
             // Jangan kirim path internal storage & data mentah lain ke browser
             ->only(['DT_RowIndex', 'pt', 'judul', 'file', 'created_at', 'action'])
             ->make(true);
+    }
+
+    protected function dokumenModel(): string
+    {
+        return RealisasiKerja::class;
+    }
+
+    protected function dokumenJudul(): string
+    {
+        return 'Realisasi Kerja';
+    }
+
+    protected function dokumenViewRoute(): string
+    {
+        return 'realisasikerja.view';
     }
 
     public function tambah()

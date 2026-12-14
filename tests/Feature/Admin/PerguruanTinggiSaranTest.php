@@ -29,8 +29,30 @@ class PerguruanTinggiSaranTest extends TestCase
         ])]);
 
         $this->put('perguruantinggi/getdata')
-            ->assertJson(['success' => true, 'messages' => '0 Data berhasil di update dan 1 Data berhasil disimpan!']);
+            ->assertJson(['success' => true, 'messages' => '1 data baru, 0 data diperbarui, 0 data tidak berubah.']);
         $this->assertDatabaseHas('ref_satuanpendidikan', ['id_sp' => $idSp, 'nm_lemb' => 'Universitas Uji']);
+    }
+
+    // Regresi: npsn lokal sama tapi id_sp beda (data simulasi) dulu memicu duplicate key & 500
+    public function test_sync_updates_row_with_same_npsn_but_different_id_sp(): void
+    {
+        $this->loginAs('admin');
+        $lokal = Satuanpendidikan::factory()->create(['npsn' => '041003', 'nm_lemb' => 'Universitas Simulasi']);
+        $idSp = (string) Str::uuid();
+        Http::fake(['*/splldikti4/*' => Http::response([
+            ['id_sp' => $idSp, 'npsn' => '041003', 'nm_lemb' => 'Universitas Asli'],
+            ['id_sp' => (string) Str::uuid(), 'npsn' => '041004', 'nm_lemb' => 'Universitas Baru'],
+        ])]);
+
+        $this->put('perguruantinggi/getdata')->assertOk()
+            ->assertJson(['success' => true, 'messages' => '1 data baru, 1 data diperbarui, 0 data tidak berubah.']);
+        $this->assertDatabaseMissing('ref_satuanpendidikan', ['id_sp' => $lokal->id_sp]);
+        $this->assertDatabaseHas('ref_satuanpendidikan', ['id_sp' => $idSp, 'npsn' => '041003', 'nm_lemb' => 'Universitas Asli']);
+        $this->assertSame(1, Satuanpendidikan::where('npsn', '041003')->count());
+
+        // Sync ulang: idempotent
+        $this->put('perguruantinggi/getdata')->assertOk()
+            ->assertJson(['success' => true, 'messages' => '0 data baru, 0 data diperbarui, 2 data tidak berubah.']);
     }
 
     public function test_sync_reports_connection_error(): void

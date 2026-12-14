@@ -428,6 +428,11 @@ Route::middleware(['auth', 'role:admin,pt,kepala,pemda,dpl,mahasiswa', 'user.gua
     Route::get('rencanakerja/view/{id_rencana_kerja}', [RencanaKerjaController::class, 'view'])->whereUuid('id_rencana_kerja')->name('rencanakerja.view');
 });
 
+// Export rencanakerja: admin saja
+Route::middleware(['auth', 'role:admin', 'user.guard'])->group(function () {
+    Route::get('rencanakerja/export', [RencanaKerjaController::class, 'export'])->middleware('throttle:3,1')->name('rencanakerja.export');
+});
+
 // Realisasi Kerja PT: pt kelola miliknya, admin edit/hapus semua, role lain lihat; aksi dijaga RealisasiKerjaPolicy
 Route::middleware(['auth', 'role:admin,pt,kepala,pemda,dpl,mahasiswa', 'user.guard'])->group(function () {
     Route::get('realisasikerja', [RealisasiKerjaController::class, 'index'])->name('realisasikerja');
@@ -439,6 +444,11 @@ Route::middleware(['auth', 'role:admin,pt,kepala,pemda,dpl,mahasiswa', 'user.gua
     Route::put('realisasikerja/update', [RealisasiKerjaController::class, 'update'])->name('realisasikerja.update');
     Route::put('realisasikerja/destroy', [RealisasiKerjaController::class, 'destroy'])->middleware('throttle:sensitive')->name('realisasikerja.destroy');
     Route::get('realisasikerja/view/{id_realisasi_kerja}', [RealisasiKerjaController::class, 'view'])->whereUuid('id_realisasi_kerja')->name('realisasikerja.view');
+});
+
+// Export realisasikerja: admin saja
+Route::middleware(['auth', 'role:admin', 'user.guard'])->group(function () {
+    Route::get('realisasikerja/export', [RealisasiKerjaController::class, 'export'])->middleware('throttle:3,1')->name('realisasikerja.export');
 });
 
 // Pelaksanaan KKN: PT kelola miliknya (dicari dari email login, tanpa id dari klien); aksi dijaga PelaksanaanKknPolicy

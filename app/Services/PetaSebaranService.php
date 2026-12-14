@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Carbon;
+use App\Support\BulanFilter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +16,9 @@ class PetaSebaranService
     public const VERSION_CACHE_KEY = 'login.peta.ver';
 
     public const MASK_BELOW = 3;
+
+    // Nilai filter tahun untuk semua tahun (tanpa batas tahun)
+    public const SEMUA_TAHUN = 'semua';
 
     public function __construct(private PenguranganSampahService $sampah)
     {
@@ -55,18 +58,25 @@ class PetaSebaranService
     }
 
     /**
-     * @param  array{tahun: int, kodept: ?string}  $filter
+     * @param  array{tahun: ?int, bulan?: ?int, kodept: ?string}  $filter  tahun null = semua tahun; bulan (1–12) null = semua bulan
      */
     public function sebaran(array $filter): array
     {
         $kodept = $filter['kodept'] ?? null;
+        $tahun = $filter['tahun'] ?? null;
+        // Bulan (Y-m) hanya bermakna dalam satu tahun
+        $bulan = $tahun !== null && ($filter['bulan'] ?? null) ? sprintf('%04d-%02d', $tahun, $filter['bulan']) : null;
+        $filter['bulan'] = $bulan === null ? null : (int) $filter['bulan'];
         $modePt = $kodept !== null;
 
         // Filter tahun/PT di JOIN agar desa tanpa mahasiswa tetap muncul (0)
         $query = DB::table('desa as d')
             ->leftJoin('kecamatan as k', 'k.id_kecamatan', '=', 'd.id_kecamatan')
-            ->leftJoin('mahasiswa_lokasi as ml', function ($join) use ($filter) {
-                $join->on('ml.id_desa', '=', 'd.id_desa')->where('ml.tahun', '=', $filter['tahun']);
+            ->leftJoin('mahasiswa_lokasi as ml', function ($join) use ($tahun) {
+                $join->on('ml.id_desa', '=', 'd.id_desa');
+                if ($tahun !== null) {
+                    $join->where('ml.tahun', '=', $tahun);
+                }
             });
 
         if ($modePt) {
@@ -83,14 +93,8 @@ class PetaSebaranService
                 DB::raw('COUNT(DISTINCT '.($modePt ? 'm' : 'ml').'.id_mahasiswa) as jumlah'),
             ]);
 
-        // Periode = bulan terakhir global (label); persen memakai bulan terakhir masing-masing desa
-        $periode = $this->sampah->bulanTerakhir($kodept, $filter['tahun']);
-        $persenDesa = $persenKecamatan = collect();
-        if ($periode !== null) {
-            // Kecamatan = agregat log bulan terakhir tiap desanya (konsisten dengan persen desa)
-            $sampahFilter = ['tahun' => $filter['tahun'], 'kodept' => $kodept, 'bulan_terakhir_desa' => true];
-            ['desa' => $persenDesa, 'kecamatan' => $persenKecamatan] = $this->sampah->totalDesaKecamatan($sampahFilter);
-        }
+        // Persen = total bulan terpilih, atau semua bulan pada tahun terpilih (semua tahun bila null), sama dengan rekap lain
+        ['desa' => $persenDesa, 'kecamatan' => $persenKecamatan] = $this->sampah->totalDesaKecamatan(['tahun' => $tahun, 'bulan' => $bulan, 'kodept' => $kodept]);
 
         $total = 0;
         $masked = 0;
@@ -149,9 +153,15 @@ class PetaSebaranService
         return [
             'filter' => $filter,
             'mode' => $modePt ? 'pt' : 'all',
-            'periode' => $periode === null ? null : [
-                'bulan' => $periode,
-                'label' => Carbon::parse($periode.'-01')->locale('id')->translatedFormat('M Y'),
+            // null = belum ada data sampah untuk filter ini
+            'periode' => $persenDesa->isEmpty() ? null : [
+                'tahun' => $tahun,
+                'bulan' => $bulan,
+                'label' => match (true) {
+                    $tahun === null => 'Semua Tahun',
+                    $bulan !== null => BulanFilter::label($bulan),
+                    default => 'Tahun '.$tahun,
+                },
             ],
             'summary' => [
                 'total_mahasiswa' => $total,

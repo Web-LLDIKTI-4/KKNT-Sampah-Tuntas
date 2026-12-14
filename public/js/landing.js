@@ -835,7 +835,7 @@
     var petaLayer = null;
     var petaMarkers = [];
     var petaOptions = null;
-    var petaFilter = { tahun: null, kodept: null };
+    var petaFilter = { tahun: null, bulan: null, kodept: null };
     var petaCache = {};
     var petaSeq = 0;
     var petaTimer = null;
@@ -978,13 +978,25 @@
       document.getElementById("petaSebaran").appendChild(svg);
     }
 
+    // Nilai filter tahun untuk semua tahun (sama dengan PetaSebaranService::SEMUA_TAHUN)
+    var PETA_SEMUA_TAHUN = "semua";
+    var PETA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
     function petaBuildFilters() {
       var tahun = document.getElementById("petaTahun");
       var pt = document.getElementById("petaPt");
 
       tahun.length = 0;
+      tahun.add(new Option("Semua Tahun", PETA_SEMUA_TAHUN));
       petaList(petaOptions.tahun).forEach(function (year) {
         tahun.add(new Option(String(year), String(year)));
+      });
+
+      var bulan = document.getElementById("petaBulan");
+      bulan.length = 0;
+      bulan.add(new Option("Semua Bulan", ""));
+      PETA_BULAN.forEach(function (nama, i) {
+        bulan.add(new Option(nama, String(i + 1)));
       });
 
       pt.length = 0;
@@ -995,15 +1007,20 @@
     }
 
     function petaSyncControls() {
+      // Bulan hanya bermakna dalam satu tahun
+      var semuaTahun = petaFilter.tahun === null || petaFilter.tahun === PETA_SEMUA_TAHUN;
+      if (semuaTahun) petaFilter.bulan = null;
       $("#petaTahun").val(petaFilter.tahun === null ? "" : String(petaFilter.tahun));
+      $("#petaBulan").val(petaFilter.bulan === null ? "" : String(petaFilter.bulan)).prop("disabled", semuaTahun);
       $("#petaPt").val(petaFilter.kodept || "");
       // Segarkan tampilan Select2 tanpa memicu handler change
-      $("#petaTahun, #petaPt").trigger("change.select2");
+      $("#petaTahun, #petaBulan, #petaPt").trigger("change.select2");
     }
 
     function petaParams() {
       var params = {};
       if (petaFilter.tahun !== null) params.tahun = petaFilter.tahun;
+      if (petaFilter.bulan !== null && petaFilter.tahun !== PETA_SEMUA_TAHUN) params.bulan = petaFilter.bulan;
       if (petaFilter.kodept) params.kodept = petaFilter.kodept;
       return params;
     }
@@ -1038,7 +1055,7 @@
     function petaSanitize() {
       var years = petaList(petaOptions.tahun).map(function (y) { return parseInt(y, 10); });
       var ptIds = petaList(petaOptions.pt).map(function (p) { return String(p.kodept); });
-      if (petaFilter.tahun !== null && years.indexOf(petaFilter.tahun) === -1) {
+      if (petaFilter.tahun !== null && petaFilter.tahun !== PETA_SEMUA_TAHUN && years.indexOf(petaFilter.tahun) === -1) {
         petaFilter.tahun = parseInt(petaOptions.tahun_default, 10) || years[0] || null;
       }
       if (petaFilter.kodept && ptIds.indexOf(petaFilter.kodept) === -1) petaFilter.kodept = null;
@@ -1161,9 +1178,9 @@
       petaKecamatan(res);
 
       if (order.length === 0) {
-        var tahunRes = res.filter && res.filter.tahun ? res.filter.tahun : petaFilter.tahun;
+        var tahunRes = petaTahunRes(res);
         petaStatus(rows.length === 0 && res.mode === "pt"
-          ? "PT ini belum memiliki mahasiswa di tahun " + tahunRes
+          ? "PT ini belum memiliki mahasiswa " + (tahunRes ? "di tahun " + tahunRes : "di semua tahun")
           : "Belum ada kelurahan/desa dengan mahasiswa untuk filter ini.", false);
         return;
       }
@@ -1177,9 +1194,15 @@
       petaFitted = document.getElementById("petaSebaran").offsetWidth > 0;
     }
 
+    // Tahun dari respons server; null = semua tahun
+    function petaTahunRes(res) {
+      if (res.filter && "tahun" in res.filter) return res.filter.tahun;
+      return petaFilter.tahun === PETA_SEMUA_TAHUN ? null : petaFilter.tahun;
+    }
+
     function petaSummary(res) {
       var summary = res.summary || {};
-      var tahun = res.filter && res.filter.tahun ? res.filter.tahun : petaFilter.tahun;
+      var tahun = petaTahunRes(res);
       var ptMode = res.mode === "pt";
       var note = "mahasiswa KKN" + (ptMode ? " · " + $("#petaPt option:selected").text() : "");
       if (summary.desa_tersamar > 0) {
@@ -1327,7 +1350,7 @@
     function petaReset() {
       var years = petaList(petaOptions.tahun);
       var year = parseInt(petaOptions.tahun_default, 10) || parseInt(years[0], 10) || null;
-      petaFilter = { tahun: year, kodept: null };
+      petaFilter = { tahun: year, bulan: null, kodept: null };
       petaSyncControls();
       clearTimeout(petaTimer);
       petaFetch();
@@ -1380,7 +1403,13 @@
     });
 
     $("#petaTahun").on("change", function () {
-      petaFilter.tahun = parseInt(this.value, 10) || null;
+      petaFilter.tahun = this.value === PETA_SEMUA_TAHUN ? PETA_SEMUA_TAHUN : (parseInt(this.value, 10) || null);
+      petaSchedule();
+    });
+
+    $("#petaBulan").on("change", function () {
+      var bulan = parseInt(this.value, 10);
+      petaFilter.bulan = bulan >= 1 && bulan <= 12 ? bulan : null;
       petaSchedule();
     });
 
