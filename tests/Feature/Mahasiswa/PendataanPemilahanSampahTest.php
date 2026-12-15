@@ -442,7 +442,7 @@ class PendataanPemilahanSampahTest extends TestCase
         $sebelumMulai = today()->subDays(6)->toDateString();
 
         $this->put('logkegiatan/insert', $this->payload(['mode' => 'pendataan', 'tanggal' => $sebelumMulai]))
-            ->assertJsonValidationErrors(['tanggal' => 'Tanggal tidak boleh sebelum mulai pelaksanaan KKN.'], 'errors');
+            ->assertJsonValidationErrors(['tanggal' => 'Tanggal paling awal 1 Oktober 2026 dan tidak boleh sebelum mulai pelaksanaan KKN.'], 'errors');
         $this->put('logkegiatan/insert', $this->payload(['mode' => 'pendataan', 'tanggal' => today()->addDay()->toDateString()]))
             ->assertJsonValidationErrors(['tanggal' => 'Tanggal tidak boleh melebihi hari ini.'], 'errors');
         $this->put('logkegiatan/insert', $this->payload(['mode' => 'pendataan', 'tanggal' => today()->subDays(5)->toDateString()]))
@@ -463,11 +463,39 @@ class PendataanPemilahanSampahTest extends TestCase
         $this->get('pendataanpemilahan/edit/'.$data->id_pendataan)->assertOk()->assertSee($min, false);
     }
 
+    public function test_tanggal_before_october_2026_is_rejected(): void
+    {
+        $this->travelTo('2026-12-15 10:00:00');
+        // PT mulai 1 Agustus 2026: batas Oktober tetap berlaku
+        $user = $this->loginMahasiswaWithPelaksanaan(136);
+
+        foreach (['2026-08-31', '2026-09-30'] as $tanggal) {
+            $this->put('logkegiatan/insert', $this->payload(['mode' => 'pendataan', 'tanggal' => $tanggal]))
+                ->assertJsonValidationErrors('tanggal', 'errors');
+        }
+        $this->assertSame(0, PendataanPemilahanSampah::count());
+
+        $this->put('logkegiatan/insert', $this->payload(['mode' => 'pendataan', 'tanggal' => '2026-10-01']))
+            ->assertJson(['success' => true]);
+
+        $data = PendataanPemilahanSampah::where('email', $user->email)->firstOrFail();
+        $this->put('pendataanpemilahan/update', $this->payload(['id_pendataan' => $data->id_pendataan, 'tanggal' => '2026-09-30']))
+            ->assertJsonValidationErrors('tanggal', 'errors');
+        $this->assertSame('2026-10-01', substr((string) $data->fresh()->tanggal, 0, 10));
+
+        // Log kegiatan tidak ikut dibatasi
+        $this->put('logkegiatan/insert', ['mode' => 'kegiatan', 'tanggal' => '2026-09-30'])
+            ->assertJsonMissingValidationErrors('tanggal', 'errors');
+
+        $this->get('logkegiatan/tambah')->assertOk()->assertSee('data-min-pendataan="2026-10-01"', false);
+        $this->get('pendataanpemilahan/edit/'.$data->id_pendataan)->assertOk()->assertSee('min="2026-10-01"', false);
+    }
+
     public function test_typo_year_is_rejected_even_without_pelaksanaan(): void
     {
         $this->loginAs('mahasiswa');
 
-        foreach (['0026-01-15', '2019-12-31'] as $tanggal) {
+        foreach (['0026-01-15', '2019-12-31', '2026-09-30'] as $tanggal) {
             $this->put('logkegiatan/insert', $this->payload(['mode' => 'pendataan', 'tanggal' => $tanggal]))
                 ->assertJsonValidationErrors('tanggal', 'errors');
         }

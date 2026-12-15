@@ -3,13 +3,15 @@
 namespace App\Http\Requests\Mahasiswa;
 
 use App\Http\Requests\AjaxFormRequest;
-use App\Http\Requests\Pt\PelaksanaanKknRequest;
 use App\Models\User;
 use App\Services\LogHarianService;
 use Illuminate\Validation\Rule;
 
 class PendataanPemilahanSampahRequest extends AjaxFormRequest
 {
+    // Pendataan sampah program dimulai Oktober 2026
+    public const MIN_TANGGAL = '2026-10-01';
+
     public const FIELDS = [
         'tanggal', 'nama_kepala_keluarga', 'jumlah_anggota_keluarga', 'alamat_rumah', 'rt', 'rw',
         'memilah', 'organik_kg', 'anorganik_kg', 'residu_kg',
@@ -24,10 +26,11 @@ class PendataanPemilahanSampahRequest extends AjaxFormRequest
         ] + self::dataRules(self::minTanggal($this->user()));
     }
 
-    // Batas awal tanggal: mulai pelaksanaan KKN PT; fallback batas global agar tahun salah ketik (mis. 0026) tetap ditolak
+    // Batas awal tanggal: mulai pelaksanaan KKN PT, paling awal MIN_TANGGAL
     public static function minTanggal(?User $user): string
     {
-        return $user?->tanggalMulaiPelaksanaan()?->toDateString() ?? PelaksanaanKknRequest::MIN_TANGGAL;
+        // Format Y-m-d: urutan string = urutan tanggal
+        return max(self::MIN_TANGGAL, $user?->tanggalMulaiPelaksanaan()?->toDateString() ?? '');
     }
 
     // Rules data pendataan (tanpa id), dipakai ulang oleh LogHarianRequest
@@ -69,7 +72,7 @@ class PendataanPemilahanSampahRequest extends AjaxFormRequest
             'rw.regex' => 'RW harus 3 digit angka, contoh 012.',
             'memilah.boolean' => 'Pilih Ya atau Tidak.',
             'tanggal.before_or_equal' => 'Tanggal tidak boleh melebihi hari ini.',
-            'tanggal.after_or_equal' => 'Tanggal tidak boleh sebelum mulai pelaksanaan KKN.',
+            'tanggal.after_or_equal' => 'Tanggal paling awal 1 Oktober 2026 dan tidak boleh sebelum mulai pelaksanaan KKN.',
         ];
     }
 }

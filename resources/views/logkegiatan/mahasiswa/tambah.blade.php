@@ -35,7 +35,7 @@
     $('#form-tambah').on('change', 'input[name="mode"]', function () {
         var pendataan = this.value === 'pendataan';
         var $tanggal = $('#tanggal-field').removeClass('d-none').find('input[name="tanggal"]');
-        // Pendataan hanya boleh sejak mulai pelaksanaan KKN PT
+        // Pendataan hanya boleh sejak Oktober 2026 / mulai pelaksanaan KKN PT
         if (pendataan) {
             $tanggal.attr('min', $tanggal.attr('data-min-pendataan'));
         } else {
