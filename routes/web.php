@@ -50,6 +50,7 @@ use App\Http\Controllers\PelaksanaanKknController;
 use App\Http\Controllers\RencanaKerjaController;
 use App\Http\Controllers\RealisasiKerjaController;
 use App\Http\Controllers\DokumenKerjaPublikController;
+use App\Http\Controllers\EvaluasiKegiatanPublikController;
 use App\Http\Controllers\DesaController;
 use App\Http\Controllers\PjdesaController;
 use App\Http\Controllers\DesaprofileController;
@@ -128,6 +129,8 @@ Route::get('login/dokumen-kerja/{jenis}/{id}', [DokumenKerjaPublikController::cl
     ->whereUuid('id')
     ->middleware('throttle:public-download')
     ->name('login.dokumen-kerja.file');
+// Evaluasi Kegiatan PT (tabel Perguruan Tinggi Peserta)
+Route::get('login/evaluasi-kegiatan', [EvaluasiKegiatanPublikController::class, 'index'])->middleware('throttle:peta')->name('login.evaluasi-kegiatan');
 
 Route::middleware('auth')->group(function () {
     Route::get('home', [HomeController::class, 'index'])->name('home');

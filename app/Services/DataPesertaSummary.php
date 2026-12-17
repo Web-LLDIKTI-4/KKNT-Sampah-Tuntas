@@ -48,6 +48,11 @@ class DataPesertaSummary
         $hariIni = today();
         $jumlahRencanaPerPt = $this->jumlahDokumenPerPt('rencana_kerja', $kodept);
         $jumlahRealisasiPerPt = $this->jumlahDokumenPerPt('realisasi_kerja', $kodept);
+        $jumlahEvaluasiPerPt = $kodept->isEmpty() ? collect() : $this->evaluasiBase()
+            ->whereIn('j.kodept', $kodept)
+            ->select('j.kodept', DB::raw('COUNT(*) as total'))
+            ->groupBy('j.kodept')
+            ->pluck('total', 'kodept');
 
         return $kodept->map(fn ($kode) => (object) [
             'kodept' => (string) $kode,
@@ -59,6 +64,7 @@ class DataPesertaSummary
             'status_pelaksanaan' => PelaksanaanKkn::statusPelaksanaan($selesaiPerPt[$kode] ?? null, $hariIni),
             'jumlah_rencana' => (int) ($jumlahRencanaPerPt[$kode] ?? 0),
             'jumlah_realisasi' => (int) ($jumlahRealisasiPerPt[$kode] ?? 0),
+            'jumlah_evaluasi' => (int) ($jumlahEvaluasiPerPt[$kode] ?? 0),
         ])->sortBy('nama_pt', SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
@@ -70,6 +76,15 @@ class DataPesertaSummary
             ->select('kodept', DB::raw('COUNT(*) as total'))
             ->groupBy('kodept')
             ->pluck('total', 'kodept');
+    }
+
+    // Jawaban Evaluasi Kegiatan yang terisi & pertanyaannya masih ada (hitungan = isi modal)
+    public function evaluasiBase(): Builder
+    {
+        return DB::table('evaluasi_kegiatan_jawaban as j')
+            ->join('evaluasi_kegiatan as e', 'e.id_evaluasi', '=', 'j.id_evaluasi')
+            ->whereNotNull('j.jawaban')
+            ->where('j.jawaban', '<>', '');
     }
 
     // Population of mobilisasi status & list: every pj_desa row

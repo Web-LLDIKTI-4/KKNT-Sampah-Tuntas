@@ -67,15 +67,15 @@ class DataPesertaSortTest extends TestCase
         return $rows;
     }
 
-    public function test_header_has_nine_sort_buttons_with_type(): void
+    public function test_header_has_ten_sort_buttons_with_type(): void
     {
         $xpath = $this->pesertaTable();
         $ths = $xpath->query('//table[tbody[@id="pesertaTbody"]]/thead/tr/th');
 
-        $this->assertSame(10, $ths->length);
+        $this->assertSame(11, $ths->length);
         $this->assertSame(0, $xpath->query('.//button', $ths->item(0))->length, 'Kolom No tidak boleh sortable');
 
-        $expected = [1 => 'text', 2 => 'text', 3 => 'num', 4 => 'num', 5 => 'num', 6 => 'num', 7 => 'num', 8 => 'num', 9 => 'num'];
+        $expected = [1 => 'text', 2 => 'text', 3 => 'num', 4 => 'num', 5 => 'num', 6 => 'num', 7 => 'num', 8 => 'num', 9 => 'num', 10 => 'num'];
         foreach ($expected as $i => $type) {
             $buttons = $xpath->query('./button[contains(@class,"table-sort")]', $ths->item($i));
             $this->assertSame(1, $buttons->length, "th #{$i} harus punya satu tombol sort");
@@ -83,7 +83,7 @@ class DataPesertaSortTest extends TestCase
             $this->assertSame($type, $buttons->item(0)->getAttribute('data-sort-type'));
         }
 
-        $this->assertSame(9, $xpath->query('//table[tbody[@id="pesertaTbody"]]//button[contains(@class,"table-sort")]')->length);
+        $this->assertSame(10, $xpath->query('//table[tbody[@id="pesertaTbody"]]//button[contains(@class,"table-sort")]')->length);
     }
 
     public function test_header_text_is_unchanged(): void
@@ -93,7 +93,7 @@ class DataPesertaSortTest extends TestCase
             iterator_to_array($this->pesertaTable()->query('//table[tbody[@id="pesertaTbody"]]/thead/tr/th'))
         );
 
-        $this->assertSame(['No', 'Kode PT', 'Nama PTS', 'Mahasiswa', 'DPL', 'PIC PTS', 'Ketua Kelompok', 'Status Pelaksanaan KKN', 'Rencana Kerja', 'Realisasi Kerja'], $headers);
+        $this->assertSame(['No', 'Kode PT', 'Nama PTS', 'Mahasiswa', 'DPL', 'PIC PTS', 'Ketua Kelompok', 'Status Pelaksanaan KKN', 'Rencana Kerja', 'Realisasi Kerja', 'Evaluasi Kegiatan'], $headers);
     }
 
     public function test_each_row_has_sort_attributes_matching_peserta_data(): void

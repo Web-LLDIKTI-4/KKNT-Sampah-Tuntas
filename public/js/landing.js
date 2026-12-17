@@ -654,6 +654,71 @@
 
       $dokumenModal.on("hide.bs.modal", stopDokumen);
 
+      // Evaluasi Kegiatan per PT: pertanyaan (HTML tersanitasi server) + jawaban (teks)
+      var $evaluasiModal = $("#modalEvaluasiKegiatan");
+      var $evaluasiStatus = $evaluasiModal.find(".evaluasi-kegiatan-status");
+      var $evaluasiWrap = $evaluasiModal.find(".evaluasi-kegiatan-wrap");
+      var $evaluasiTbody = $("#evaluasiKegiatanTbody");
+      var evaluasiXhr = null;
+
+      var evaluasiMessage = function (text) {
+        $evaluasiWrap.addClass("d-none");
+        $evaluasiStatus.text(text).removeClass("d-none");
+      };
+
+      var stopEvaluasi = function () {
+        if (evaluasiXhr) {
+          evaluasiXhr.abort();
+        }
+      };
+
+      $pesertaTbody.on("click", ".peserta-evaluasi", function () {
+        var kodept = String($(this).data("kodept"));
+        var namaPt = $(this).closest("tr").children("td").eq(2).text().trim();
+
+        stopEvaluasi();
+        $evaluasiTbody.empty();
+        $("#modalEvaluasiKegiatanTitle").text("Evaluasi Kegiatan - " + namaPt);
+        evaluasiMessage("Memuat data…");
+        bootstrap.Modal.getOrCreateInstance($evaluasiModal[0]).show();
+
+        evaluasiXhr = $.getJSON($pesertaTbody.data("evaluasi-url"), { kodept: kodept })
+          .done(function (res) {
+            var list = (res && Array.isArray(res.data)) ? res.data : [];
+            if (res && res.nama_pt) {
+              $("#modalEvaluasiKegiatanTitle").text("Evaluasi Kegiatan - " + res.nama_pt);
+            }
+            if (!list.length) {
+              evaluasiMessage("Belum ada data evaluasi kegiatan.");
+              return;
+            }
+            $evaluasiTbody.append($.map(list, function (row, i) {
+              row = row || {};
+              return $("<tr>").append(
+                $('<td class="text-center">').text(i + 1),
+                $('<td class="text-center">').text(row.tahun || "–"),
+                $('<td class="evaluasi-kegiatan-tanya">').html(row.pertanyaan || "–"),
+                $('<td class="evaluasi-kegiatan-jawab">').text(row.jawaban || "–")
+              )[0];
+            }));
+            $evaluasiStatus.addClass("d-none");
+            $evaluasiWrap.removeClass("d-none");
+          })
+          .fail(function (xhr, status) {
+            if (status === "abort") {
+              return;
+            }
+            evaluasiMessage(xhr.status === 429
+              ? "Terlalu banyak permintaan, coba lagi sebentar."
+              : "Gagal memuat data. Silakan coba lagi.");
+          })
+          .always(function () {
+            evaluasiXhr = null;
+          });
+      });
+
+      $evaluasiModal.on("hide.bs.modal", stopEvaluasi);
+
       renderPeserta();
     }
 

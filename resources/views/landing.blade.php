@@ -345,12 +345,12 @@
                                     <thead>
                                         <tr>
                                             <th scope="col" class="text-center">No</th>
-                                            @foreach (['kodept' => 'Kode PT', 'nama' => 'Nama PTS', 'mahasiswa' => 'Mahasiswa', 'dpl' => 'DPL', 'pic' => 'PIC PTS', 'ketua' => 'Ketua Kelompok', 'status' => 'Status Pelaksanaan KKN', 'rencana' => 'Rencana Kerja', 'realisasi' => 'Realisasi Kerja'] as $sortKey => $sortLabel)
+                                            @foreach (['kodept' => 'Kode PT', 'nama' => 'Nama PTS', 'mahasiswa' => 'Mahasiswa', 'dpl' => 'DPL', 'pic' => 'PIC PTS', 'ketua' => 'Ketua Kelompok', 'status' => 'Status Pelaksanaan KKN', 'rencana' => 'Rencana Kerja', 'realisasi' => 'Realisasi Kerja', 'evaluasi' => 'Evaluasi Kegiatan'] as $sortKey => $sortLabel)
                                                 <th scope="col" class="text-center"><x-button.sort :type="in_array($sortKey, ['kodept', 'nama']) ? 'text' : 'num'">{{ $sortLabel }}</x-button.sort></th>
                                             @endforeach
                                         </tr>
                                     </thead>
-                                    <tbody id="pesertaTbody" data-detail-url="{{ route('login.peserta') }}" data-dokumen-url="{{ route('login.dokumen-kerja') }}">
+                                    <tbody id="pesertaTbody" data-detail-url="{{ route('login.peserta') }}" data-dokumen-url="{{ route('login.dokumen-kerja') }}" data-evaluasi-url="{{ route('login.evaluasi-kegiatan') }}">
                                         @foreach ($dataPesertaList as $peserta)
                                             <tr data-search="{{ mb_strtolower($peserta->kodept.' '.$peserta->nama_pt) }}">
                                                 <td class="text-center peserta-no">{{ $loop->iteration }}</td>
@@ -379,6 +379,16 @@
                                                         @endif
                                                     </td>
                                                 @endforeach
+                                                <td class="text-center" data-sort-value="{{ (int) ($peserta->jumlah_evaluasi ?? 0) }}">
+                                                    @if (($peserta->jumlah_evaluasi ?? 0) > 0)
+                                                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap peserta-evaluasi" data-kodept="{{ $peserta->kodept }}"
+                                                            aria-label="Lihat evaluasi kegiatan {{ $peserta->nama_pt }}">
+                                                            <i class="ri-survey-line me-1" aria-hidden="true"></i>Lihat
+                                                        </button>
+                                                    @else
+                                                        <span class="text-muted">–</span>
+                                                    @endif
+                                                </td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -392,6 +402,7 @@
                                             <th></th>
                                             <th class="text-center">{{ $fmt($dataPesertaList->sum('jumlah_rencana')) }}</th>
                                             <th class="text-center">{{ $fmt($dataPesertaList->sum('jumlah_realisasi')) }}</th>
+                                            <th></th>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -729,6 +740,36 @@
                                     </tr>
                                 </thead>
                                 <tbody id="dokumenKerjaTbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Modal Evaluasi Kegiatan PT: daftar jawaban dimuat via AJAX (landing.js) --}}
+    <div class="modal fade" id="modalEvaluasiKegiatan" tabindex="-1" aria-labelledby="modalEvaluasiKegiatanTitle" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalEvaluasiKegiatanTitle">Evaluasi Kegiatan</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="evaluasi-kegiatan-status lp-empty mb-0" role="status" aria-live="polite"></p>
+                    <div class="evaluasi-kegiatan-wrap d-none">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0 evaluasi-kegiatan-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="text-center" width="1">No</th>
+                                        <th scope="col" class="text-center" width="1">Tahun</th>
+                                        <th scope="col" class="text-center">Pertanyaan</th>
+                                        <th scope="col" class="text-center">Jawaban</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="evaluasiKegiatanTbody"></tbody>
                             </table>
                         </div>
                     </div>

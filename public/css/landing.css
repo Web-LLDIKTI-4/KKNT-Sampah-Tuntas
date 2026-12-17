@@ -838,6 +838,24 @@ body.lp {
     white-space: pre-line;
 }
 
+/* Evaluasi Kegiatan: pertanyaan (HTML editor) & jawaban (teks multi-baris) */
+.evaluasi-kegiatan-table td:nth-child(3) {
+    min-width: 16rem;
+}
+
+.evaluasi-kegiatan-table td:nth-child(4) {
+    min-width: 18rem;
+}
+
+.evaluasi-kegiatan-tanya > :last-child {
+    margin-bottom: 0;
+}
+
+.evaluasi-kegiatan-jawab {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
 .dokumen-kerja-frame {
     display: block;
     width: 100%;
