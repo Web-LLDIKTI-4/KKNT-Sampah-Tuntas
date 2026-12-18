@@ -14,6 +14,13 @@ class Desa extends Model
     protected $table = 'desa';
     protected $guarded = ['id_desa'];
     protected $primaryKey = 'id_desa'; // Tentukan primary key sesuai dengan struktur tabel
+
+    // Daftar Capaian KPI memuat semua kelurahan master
+    protected static function booted(): void
+    {
+        static::saved(fn () => PenguranganSampah::forgetPublicCache());
+        static::deleted(fn () => PenguranganSampah::forgetPublicCache());
+    }
     
     public function kecamatan()
     {

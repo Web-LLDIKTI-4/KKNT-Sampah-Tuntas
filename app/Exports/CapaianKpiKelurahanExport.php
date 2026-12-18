@@ -8,7 +8,8 @@ use Generator;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-// Capaian KPI Kelurahan/Desa: 1 baris per PTS (data kelurahan diulang); kelurahan tanpa PTS = 1 baris, kolom PTS "-"
+// Capaian KPI Kelurahan/Desa: 1 baris per PTS (data kelurahan diulang); kelurahan tanpa PTS = 1 baris, kolom PTS "-";
+// PTS tanpa lokasi di akhir dengan Kelurahan/Desa "Belum memilih kelurahan/desa"
 class CapaianKpiKelurahanExport
 {
     public function __construct(private Collection $kelurahan, private array $info = []) {}

@@ -11,6 +11,7 @@ use App\Models\LokasiProgram;
 use App\Models\Mahasiswa;
 use App\Models\Mahasiswa_lokasi;
 use App\Models\PendataanPemilahanSampah;
+use App\Models\Picdlh;
 use App\Models\Pjdesa;
 use App\Models\Satuanpendidikan;
 use App\Services\PenguranganSampahService;
@@ -109,6 +110,140 @@ class CapaianKpiKelurahanTest extends TestCase
         $this->assertEquals(15.0, $dua->persen);
         $this->assertSame('kuning', $dua->klaster);
         $this->assertSame(['Univ Kuning'], $dua->pt->pluck('nama_pt')->all());
+    }
+
+    public function test_kelurahan_without_placement_is_listed_empty_with_kab_kota_fallback(): void
+    {
+        $kota = LokasiProgram::factory()->create(['nama_lokasi' => 'Kota Gama']);
+        $kecPic = Kecamatan::factory()->create(['kecamatan' => 'Kec Gama']);
+        Picdlh::create(['id_kecamatan' => $kecPic->id_kecamatan, 'location_program' => $kota->id, 'nama' => 'PIC', 'kontak' => '0812', 'keterangan' => 'ketua']);
+        Desa::factory()->create(['id_kecamatan' => $this->d['desa_satu']->id_kecamatan, 'desa' => 'Desa Sekecamatan', 'baseline' => 5]);
+        Desa::factory()->create(['id_kecamatan' => $kecPic->id_kecamatan, 'desa' => 'Desa Dari PIC']);
+        Desa::factory()->create(['desa' => 'Desa Tanpa Kota']);
+
+        // Kab/kota tidak diketahui: tidak di tabel utama, tapi di modal Belum Diatur
+        $this->assertSame(['Desa Dua', 'Desa Satu', 'Desa Sekecamatan', 'Desa Dari PIC'], $this->urutanDesa([]));
+
+        $kel = app(PenguranganSampahService::class)->capaianKpiKelurahan(PenguranganSampahService::SEMUA_BULAN)['kelurahan']->keyBy('desa');
+        $this->assertSame(['Kota Alfa', 'Kota Gama', null], [$kel['Desa Sekecamatan']->kab_kota, $kel['Desa Dari PIC']->kab_kota, $kel['Desa Tanpa Kota']->kab_kota]);
+        $kosong = $kel['Desa Sekecamatan'];
+        $this->assertSame([5.0, null, null, null, null], [$kosong->baseline, $kosong->persen_ketaatan, $kosong->persen_pengelolaan, $kosong->persen, $kosong->klaster]);
+        $this->assertCount(0, $kosong->pt);
+
+        $this->get(route('capaian-kpi'))->assertOk()
+            ->assertSeeInOrder(['Desa Sekecamatan', 'Belum ada perguruan tinggi yang ditempatkan'])
+            ->assertDontSee('Kabupaten/Kota belum diatur')->assertViewHas('jumlahBelumDiatur', 1);
+        $this->get(route('capaian-kpi.belum-diatur'))->assertOk()
+            ->assertSeeInOrder(['Kabupaten/Kota belum diatur (1 kelurahan/desa)', 'Desa Tanpa Kota'])
+            ->assertDontSee('Desa Sekecamatan')->assertDontSee('Belum memilih kelurahan/desa');
+        $this->get(route('capaian-kpi', ['q' => 'tanpa kota']))->assertSee('lihat tombol Belum Diatur')->assertDontSee('Desa Tanpa Kota');
+        // Landing tetap memuat semua kelurahan
+        $this->get(route('login.capaian-kpi'))->assertSeeInOrder(['Kabupaten/Kota belum diatur', 'Desa Tanpa Kota'])->assertDontSee('belum-diatur');
+        $rows = $this->dataRows($this->xlsxFromResponse($this->get(route('capaian-kpi.export', ['q' => 'sekecamatan'])), '/.*\\.xlsx/'));
+        $this->assertCount(1, $rows);
+        $this->assertSame('Desa Sekecamatan', $rows[0][3]);
+    }
+
+    public function test_pts_without_any_data_are_listed_and_marked(): void
+    {
+        // Hanya mahasiswa (tanpa ketua & pendataan) di kelurahan yang belum punya data sama sekali
+        $lokasi = LokasiProgram::factory()->create(['nama_lokasi' => 'Kota Delta']);
+        $desa = Desa::factory()->create(['desa' => 'Desa Delta']);
+        $pt = Satuanpendidikan::factory()->create(['nm_lemb' => 'Univ Mahasiswa Saja']);
+        $mhs = Mahasiswa::factory()->create(['kodept' => $pt->npsn, 'location_program' => $lokasi->id]);
+        Mahasiswa_lokasi::create(['tahun' => (int) date('Y'), 'id_mahasiswa' => $mhs->id_mahasiswa, 'id_desa' => $desa->id_desa, 'user_in_up' => $mhs->email]);
+        Dpl::factory()->create(['kodept' => $pt->npsn, 'location_program' => $lokasi->id]);
+
+        $adaData = fn (string $bulan) => app(PenguranganSampahService::class)->capaianKpiKelurahan($bulan)['kelurahan']
+            ->flatMap->pt->pluck('ada_data', 'nama_pt')->sortKeys()->all();
+        $harapan = ['Univ Hijau' => true, 'Univ Kuning' => true, 'Univ Mahasiswa Saja' => false, 'Univ Tanpa Data' => false];
+        $this->assertSame($harapan, $adaData(PenguranganSampahService::SEMUA_BULAN));
+        // Univ Hijau tidak punya data 2 bulan lalu, tapi pernah mengisi -> tidak ditandai
+        $this->assertSame($harapan, $adaData(now()->subMonths(2)->format('Y-m')));
+
+        $kel = app(PenguranganSampahService::class)->capaianKpiKelurahan(PenguranganSampahService::SEMUA_BULAN)['kelurahan']->firstWhere('desa', 'Desa Delta');
+        $this->assertSame(['Kota Delta', 1, 1, null], [$kel->kab_kota, $kel->pt[0]->jumlah_mahasiswa, $kel->pt[0]->jumlah_dpl, $kel->pt[0]->persen]);
+
+        $res = $this->get(route('login.capaian-kpi'))->assertOk()
+            ->assertSeeInOrder(['a. Univ Hijau', 'b. Univ Tanpa Data', 'Belum ada data', 'Desa Delta', 'a. Univ Mahasiswa Saja', 'Belum ada data']);
+        $this->assertSame(2, substr_count($res->getContent(), '>Belum ada data<'));
+    }
+
+    public function test_pts_without_any_location_are_listed_in_belum_diatur_modal_only(): void
+    {
+        $buat = function (string $nama, int $jumlah): array {
+            $pt = Satuanpendidikan::factory()->create(['nm_lemb' => $nama]);
+
+            return [$pt, Mahasiswa::factory()->count($jumlah)->create(['kodept' => $pt->npsn, 'location_program' => null])];
+        };
+        [$ptA, $mhsA] = $buat('Akademi Nol Lokasi', 2);
+        $buat('Politeknik Nol Lokasi', 3);
+        Dpl::factory()->count(2)->create(['kodept' => $ptA->npsn]);
+        // Lokasi tahun lalu & PT tanpa mahasiswa tidak mengubah hasil
+        Mahasiswa_lokasi::create(['tahun' => (int) date('Y') - 1, 'id_mahasiswa' => $mhsA[0]->id_mahasiswa, 'id_desa' => $this->d['desa_satu']->id_desa, 'user_in_up' => 'test']);
+        Satuanpendidikan::factory()->create(['nm_lemb' => 'Univ Tanpa Mahasiswa']);
+
+        $this->loginAs('admin');
+        $this->get(route('capaian-kpi'))->assertOk()
+            ->assertSee('data-src="'.e(route('capaian-kpi.belum-diatur', ['bulan' => PenguranganSampahService::SEMUA_BULAN])).'"', false)
+            ->assertViewHas('jumlahBelumDiatur', 2)->assertDontSee('Nol Lokasi')
+            ->assertViewHas('kelurahan', fn ($k) => $k->total() === 2);
+        $modal = fn (array $query = []) => $this->get(route('capaian-kpi.belum-diatur', $query))->assertOk();
+        $modal()->assertSeeInOrder(['Belum memilih kelurahan/desa (2 PTS)', 'Akademi Nol Lokasi', 'Politeknik Nol Lokasi'])
+            ->assertDontSee('Univ Tanpa Mahasiswa')->assertDontSee('Desa Satu')
+            ->assertViewHas('tanpaLokasi', fn ($t) => $t->pt->map(fn ($p) => [$p->jumlah_mahasiswa, $p->jumlah_dpl])->all() === [[2, 2], [3, 0]]);
+        $modal(['sort' => 'mahasiswa', 'dir' => 'desc'])->assertSeeInOrder(['Politeknik Nol Lokasi', 'Akademi Nol Lokasi']);
+
+        // Cari berlaku juga di modal; export tetap memuat semuanya
+        $modal(['q' => 'akademi nol'])->assertSee('Akademi Nol Lokasi')->assertDontSee('Politeknik Nol Lokasi');
+        $modal(['q' => 'beta'])->assertSee('Tidak ada data yang belum diatur');
+        $rows = $this->dataRows($this->xlsxFromResponse($this->get(route('capaian-kpi.export')), '/.*\\.xlsx/'));
+        $this->assertSame(['-', '-', 'Belum memilih kelurahan/desa', 'Politeknik Nol Lokasi', '3', '0'], array_map('strval', [$rows[4][1], $rows[4][2], $rows[4][3], $rows[4][8], $rows[4][9], $rows[4][10]]));
+
+        // Landing tidak memuat grup ini
+        $this->get(route('login.capaian-kpi'))->assertOk()->assertSee('Desa Satu')->assertDontSee('Belum memilih kelurahan/desa')->assertDontSee('Nol Lokasi');
+
+        // Pindah ke kelurahan setelah salah satu mahasiswa memilih lokasi
+        Mahasiswa_lokasi::create(['tahun' => (int) date('Y'), 'id_mahasiswa' => $mhsA[0]->id_mahasiswa, 'id_desa' => $this->d['desa_satu']->id_desa, 'user_in_up' => 'test']);
+        $data = app(PenguranganSampahService::class)->capaianKpiKelurahan(PenguranganSampahService::SEMUA_BULAN);
+        $this->assertSame(['Politeknik Nol Lokasi'], $data['tanpaLokasi']->pt->pluck('nama_pt')->all());
+        $this->assertContains('Akademi Nol Lokasi', $data['kelurahan']->firstWhere('desa', 'Desa Satu')->pt->pluck('nama_pt')->all());
+    }
+
+    public function test_belum_diatur_modal_shows_kpi_and_collapse_detail_and_is_internal_only(): void
+    {
+        // Lokasi program mahasiswa kosong -> kab/kota tidak diketahui walau sudah ada pendataan
+        $desa = Desa::factory()->create(['desa' => 'Desa Berdata']);
+        $pt = Satuanpendidikan::factory()->create(['nm_lemb' => 'Univ Tanpa Lokasi Program']);
+        $mhs = Mahasiswa::factory()->create(['kodept' => $pt->npsn, 'location_program' => null]);
+        Mahasiswa_lokasi::create(['tahun' => (int) date('Y'), 'id_mahasiswa' => $mhs->id_mahasiswa, 'id_desa' => $desa->id_desa, 'user_in_up' => $mhs->email]);
+        $this->logSampah($mhs, $this->bulan, 25);
+        $id = 'kpi-detail-'.$desa->id_desa.'-'.$pt->npsn;
+
+        foreach (['admin', 'kepala', 'pemda'] as $role) {
+            $this->loginAs($role);
+            // Detail = collapse, bukan modal di dalam modal
+            $this->get(route('capaian-kpi.belum-diatur'))->assertOk()
+                ->assertSeeInOrder(['Desa Berdata', '100,00%', 'a. Univ Tanpa Lokasi Program', 'data-detail-toggle="'.$id.'"', 'id="'.$id.'"'], false)
+                ->assertSee('data-detail-src="'.e(route('capaian-kpi.detail', ['desa' => $desa->id_desa, 'kodept' => $pt->npsn, 'bulan' => PenguranganSampahService::SEMUA_BULAN])).'"', false)
+                ->assertDontSee('modalButton', false);
+        }
+        $this->get(route('capaian-kpi.belum-diatur', ['bulan' => '2026-13']))->assertSessionHasErrors('bulan');
+        foreach (['pt', 'dpl', 'mahasiswa'] as $role) {
+            $this->loginAs($role);
+            $this->get(route('capaian-kpi.belum-diatur'))->assertRedirect(route('home'));
+        }
+        auth()->logout();
+        $this->get(route('capaian-kpi.belum-diatur'))->assertRedirect(route('login'));
+    }
+
+    public function test_new_desa_appears_without_waiting_for_cache(): void
+    {
+        $this->assertSame(['Desa Dua', 'Desa Satu'], $this->urutanDesa([]));
+        $desa = Desa::factory()->create(['id_kecamatan' => $this->d['desa_satu']->id_kecamatan, 'desa' => 'Desa Baru']);
+        $this->assertSame(['Desa Dua', 'Desa Satu', 'Desa Baru'], $this->urutanDesa([]));
+        $desa->delete();
+        $this->assertSame(['Desa Dua', 'Desa Satu'], $this->urutanDesa([]));
     }
 
     public function test_admin_kepala_pemda_can_open_page(): void
@@ -308,14 +443,20 @@ class CapaianKpiKelurahanTest extends TestCase
             'baseline' => null, 'satuan_baseline' => '%', 'persen_ketaatan' => null, 'persen_pengelolaan' => null,
             'persen' => null, 'klaster' => null, 'pt' => collect(),
         ]);
+        $tanpaLokasi = (object) ['kab_kota' => null, 'kecamatan' => null, 'desa' => 'Belum memilih kelurahan/desa', 'pt' => collect([
+            (object) ['kodept' => '1', 'nama_pt' => 'Univ Tanpa Lokasi', 'jumlah_mahasiswa' => 1, 'jumlah_dpl' => 0],
+        ])];
         $this->partialMock(PenguranganSampahService::class, fn ($m) => $m->shouldReceive('capaianKpiKelurahan')
-            ->andReturnUsing(fn ($bulan) => ['bulan' => $bulan ?? $this->bulan, 'bulanList' => collect([$this->bulan]), 'kelurahan' => $kelurahan]));
+            ->andReturnUsing(fn ($bulan) => ['bulan' => $bulan ?? $this->bulan, 'bulanList' => collect([$this->bulan]), 'kelurahan' => $kelurahan, 'tanpaLokasi' => $tanpaLokasi]));
         $this->loginAs('admin');
         $rows = fn (array $query) => $this->get(route('capaian-kpi', $query))->assertOk()->viewData('kelurahan');
 
         // Default 25, pilihan lain sesuai select
         $this->assertSame([25, true], [$rows([])->count(), $rows([])->hasPages()]);
         $this->assertSame(10, $rows(['per_page' => 10])->count());
+
+        // Nomor berlanjut di halaman berikutnya
+        $this->get(route('capaian-kpi', ['page' => 2]))->assertSeeInOrder(['>26<', 'Desa 26', '>30<', 'Desa 30'], false);
 
         // 0 = semua dalam satu halaman, page dari URL lama diabaikan; sort tetap membawa per_page
         $semua = $rows(['bulan' => PenguranganSampahService::SEMUA_BULAN, 'per_page' => 0, 'page' => 2]);

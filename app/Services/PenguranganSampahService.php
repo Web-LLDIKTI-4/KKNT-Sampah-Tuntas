@@ -588,18 +588,21 @@ class PenguranganSampahService
     }
 
     /**
-     * Capaian KPI per kelurahan pada bulan terpilih (default bulan terakhir berdata; 'semua' = semua bulan) + PT di tiap kelurahan.
-     * Daftar sama dengan drilldown(): kelurahan berdata; PT = PT berdata ∪ PT berketua di kelurahan itu.
+     * Capaian KPI semua kelurahan master pada bulan terpilih (default bulan terakhir berdata; 'semua' = semua bulan) + PT di tiap kelurahan.
+     * PT = PT berdata ∪ PT berketua ∪ PT bermahasiswa di kelurahan itu; ada_data = pernah ada pendataan di kelurahan itu (bulan apa pun).
      * Mahasiswa/DPL/persen semua kelurahan dihitung sekaligus (tanpa query per kelurahan).
+     * tanpaLokasi = baris semu berisi PT bermahasiswa yang tidak muncul di kelurahan mana pun.
      */
     public function capaianKpiKelurahan(?string $bulan): array
     {
         $semua = $bulan === self::SEMUA_BULAN;
         $bulan = $semua ? null : ($bulan ?: $this->bulanTerakhir());
-        $hasil = ['bulan' => $semua ? self::SEMUA_BULAN : $bulan, 'bulanList' => collect(), 'kelurahan' => collect()];
-        $penempatan = $this->penempatanData(null);
-        $idDesa = $penempatan->pluck('id_desa')->unique()->values();
-        if ($idDesa->isEmpty()) {
+        $hasil = ['bulan' => $semua ? self::SEMUA_BULAN : $bulan, 'bulanList' => collect(), 'kelurahan' => collect(), 'tanpaLokasi' => self::barisTanpaLokasi(collect())];
+        $desa = DB::table('desa as d')
+            ->leftJoin('kecamatan as kc', 'kc.id_kecamatan', '=', 'd.id_kecamatan')
+            ->select('d.id_desa', 'd.desa', 'd.baseline', 'd.satuan_baseline', 'd.id_kecamatan', 'kc.kecamatan')
+            ->get();
+        if ($desa->isEmpty()) {
             return $hasil;
         }
 
@@ -607,38 +610,45 @@ class PenguranganSampahService
         $adaPersen = $semua || $bulan;
         $persenDesa = $adaPersen ? $this->totalPer('desa', ['bulan' => $bulan]) : collect();
         $persenPt = $adaPersen ? $this->totalPer('desa_pt', ['bulan' => $bulan]) : collect();
-        $namaLokasi = DB::table('lokasi_program')->pluck('nama_lokasi', 'id');
-        $dataPerDesa = $penempatan->whereNotNull('kodept')->groupBy('id_desa');
-        $ketua = $this->penempatanKetua(null)->whereIn('id_desa', $idDesa->all());
-        $ketuaPerDesa = $ketua->groupBy('id_desa');
-
-        $kodept = $penempatan->pluck('kodept')->concat($ketua->pluck('kodept'))->filter()->unique()->values();
-        $namaPt = DB::table('ref_satuanpendidikan')->whereIn('npsn', $kodept)->pluck('nm_lemb', 'npsn');
-        $dpl = $this->dplPerLokasi($kodept);
+        $penempatan = $this->penempatanData(null);
+        $ketua = $this->penempatanKetua(null);
         $mahasiswa = DB::table('mahasiswa as m')
             ->join('mahasiswa_lokasi as ml', 'ml.id_mahasiswa', '=', 'm.id_mahasiswa')
-            ->where('ml.tahun', now()->year)->whereIn('ml.id_desa', $idDesa)
+            ->where('ml.tahun', now()->year)->whereNotNull('ml.id_desa')
             ->whereNotNull('m.kodept')
-            ->groupBy('ml.id_desa', 'm.kodept')
-            ->selectRaw('ml.id_desa, m.kodept, COUNT(*) as jumlah')
-            ->get()->keyBy(fn ($r) => $r->id_desa.'|'.$r->kodept);
+            ->groupBy('ml.id_desa', 'm.kodept', 'm.location_program')
+            ->selectRaw('ml.id_desa, m.kodept, m.location_program, COUNT(*) as jumlah')
+            ->get();
 
-        $kelurahan = $penempatan->unique('id_desa')->map(function ($r) use ($persenDesa, $persenPt, $namaLokasi, $dataPerDesa, $ketuaPerDesa, $namaPt, $dpl, $mahasiswa) {
+        $kodept = $penempatan->concat($ketua)->concat($mahasiswa)->pluck('kodept')->filter()->unique()->values();
+        $namaPt = DB::table('ref_satuanpendidikan')->whereIn('npsn', $kodept)->pluck('nm_lemb', 'npsn');
+        $dpl = $this->dplPerLokasi($kodept);
+        $kabKota = $this->kabKotaKelurahan($desa, $penempatan->concat($ketua)->concat($mahasiswa));
+        $dataPerDesa = $penempatan->whereNotNull('kodept')->groupBy('id_desa');
+        $ketuaPerDesa = $ketua->groupBy('id_desa');
+        $mahasiswaPerDesa = $mahasiswa->groupBy('id_desa');
+
+        $kelurahan = $desa->map(function ($r) use ($persenDesa, $persenPt, $kabKota, $dataPerDesa, $ketuaPerDesa, $mahasiswaPerDesa, $namaPt, $dpl) {
             $data = $dataPerDesa[$r->id_desa] ?? collect();
             $ketua = $ketuaPerDesa[$r->id_desa] ?? collect();
+            $mahasiswa = $mahasiswaPerDesa[$r->id_desa] ?? collect();
             $persen = $persenDesa[$r->id_desa]->persen_pengurangan ?? null;
 
-            $pt = $data->pluck('kodept')->concat($ketua->pluck('kodept'))->unique()->map(function ($kode) use ($r, $data, $ketua, $persenPt, $namaPt, $dpl, $mahasiswa) {
-                $kunci = $r->id_desa.'|'.$kode;
-                $persenPtDesa = $persenPt[$kunci]->persen_pengurangan ?? null;
+            $pt = $data->concat($ketua)->concat($mahasiswa)->pluck('kodept')->unique()->map(function ($kode) use ($r, $data, $ketua, $mahasiswa, $persenPt, $namaPt, $dpl) {
+                $total = $persenPt[$r->id_desa.'|'.$kode] ?? null;
+                $persenPtDesa = $total->persen_pengurangan ?? null;
+                $mahasiswaPt = $mahasiswa->where('kodept', $kode);
+                $lokasi = $data->concat($ketua)->where('kodept', $kode);
 
                 return (object) [
                     'kodept' => $kode,
                     'nama_pt' => $namaPt[$kode] ?? $kode,
-                    'jumlah_mahasiswa' => (int) ($mahasiswa[$kunci]->jumlah ?? 0),
-                    'jumlah_dpl' => self::jumlahDpl($dpl, $kode, $data->where('kodept', $kode)->pluck('location_program')->concat($ketua->where('kodept', $kode)->pluck('location_program'))),
-                    'persen_ketaatan' => $persenPt[$kunci]->persen_ketaatan ?? null,
-                    'persen_pengelolaan' => $persenPt[$kunci]->persen_pengelolaan ?? null,
+                    'ada_data' => $total !== null || $data->contains('kodept', $kode),
+                    'jumlah_mahasiswa' => (int) $mahasiswaPt->sum('jumlah'),
+                    // Lokasi mahasiswa hanya dipakai bila PT belum punya data & ketua
+                    'jumlah_dpl' => self::jumlahDpl($dpl, $kode, ($lokasi->isEmpty() ? $mahasiswaPt : $lokasi)->pluck('location_program')),
+                    'persen_ketaatan' => $total->persen_ketaatan ?? null,
+                    'persen_pengelolaan' => $total->persen_pengelolaan ?? null,
                     'persen' => $persenPtDesa,
                     'klaster' => PenguranganSampah::klaster($persenPtDesa),
                 ];
@@ -646,7 +656,7 @@ class PenguranganSampahService
 
             return (object) [
                 'id_desa' => $r->id_desa,
-                'kab_kota' => $namaLokasi[$r->location_program] ?? null,
+                'kab_kota' => $kabKota[$r->id_desa] ?? null,
                 'kecamatan' => $r->kecamatan,
                 'desa' => $r->desa,
                 'baseline' => $r->baseline !== null ? (float) $r->baseline : null,
@@ -659,7 +669,80 @@ class PenguranganSampahService
             ];
         });
 
-        return ['bulanList' => $this->bulanList(), 'kelurahan' => $this->sortByCapaian($kelurahan, 'desa')] + $hasil;
+        return [
+            'bulanList' => $this->bulanList(),
+            'kelurahan' => $this->sortByCapaian($kelurahan, 'desa'),
+            'tanpaLokasi' => self::barisTanpaLokasi($this->ptTanpaLokasi($kelurahan->flatMap(fn ($r) => $r->pt->pluck('kodept'))->unique())),
+        ] + $hasil;
+    }
+
+    // PT bermahasiswa yang belum punya kelurahan tahun ini dan belum ada pendataan ($tampil = kodept yang sudah muncul di kelurahan)
+    private function ptTanpaLokasi(Collection $tampil): Collection
+    {
+        $mahasiswa = DB::table('mahasiswa')->whereNotNull('kodept')->where('kodept', '<>', '')
+            ->groupBy('kodept')->selectRaw('kodept, COUNT(*) as jumlah')
+            ->pluck('jumlah', 'kodept')->except($tampil->all());
+        if ($mahasiswa->isEmpty()) {
+            return collect();
+        }
+
+        $kodept = $mahasiswa->keys();
+        $namaPt = DB::table('ref_satuanpendidikan')->whereIn('npsn', $kodept)->pluck('nm_lemb', 'npsn');
+        // Belum ada kelurahan: DPL = semua DPL PT tsb
+        $dpl = DB::table('dpl')->whereIn('kodept', $kodept)->groupBy('kodept')->selectRaw('kodept, COUNT(*) as jumlah')->pluck('jumlah', 'kodept');
+
+        return $this->sortByCapaian($kodept->map(fn ($kode) => (object) [
+            'kodept' => (string) $kode,
+            'nama_pt' => $namaPt[$kode] ?? (string) $kode,
+            'ada_data' => false,
+            'jumlah_mahasiswa' => (int) $mahasiswa[$kode],
+            'jumlah_dpl' => (int) ($dpl[$kode] ?? 0),
+            'persen_ketaatan' => null,
+            'persen_pengelolaan' => null,
+            'persen' => null,
+            'klaster' => null,
+        ]), 'nama_pt');
+    }
+
+    // Bentuk sama dengan baris kelurahan agar sort & export memakai kode yang sama
+    private static function barisTanpaLokasi(Collection $pt): object
+    {
+        return (object) [
+            'id_desa' => null, 'kab_kota' => null, 'kecamatan' => null, 'desa' => 'Belum memilih kelurahan/desa',
+            'baseline' => null, 'satuan_baseline' => '%', 'persen_ketaatan' => null, 'persen_pengelolaan' => null,
+            'persen' => null, 'klaster' => null, 'pt' => $pt,
+        ];
+    }
+
+    // Cari (nama PT) & sort untuk grup tanpa lokasi; sort sama dengan PTS di dalam kelurahan
+    public function saringTanpaLokasi(object $baris, ?string $cari, ?string $sort, string $dir = 'asc'): object
+    {
+        $baris = clone $baris;
+        if ($cari = trim((string) $cari)) {
+            $baris->pt = $baris->pt->filter(fn ($pt) => Str::contains($pt->nama_pt, $cari, true))->values();
+        }
+
+        return $this->saringKpiKelurahan(collect([$baris]), null, $sort, $dir)->first();
+    }
+
+    /**
+     * Nama kab/kota per id_desa (master desa/kecamatan tidak menyimpannya): lokasi program PT di kelurahan itu →
+     * lokasi terbanyak kelurahan lain sekecamatan → PIC DLH kecamatan. Tidak diketahui = tidak ada di hasil.
+     */
+    private function kabKotaKelurahan(Collection $desa, Collection $penempatan): Collection
+    {
+        $nama = DB::table('lokasi_program')->pluck('nama_lokasi', 'id');
+        // Baris pertama menang: urutan $penempatan = prioritas (data → ketua → mahasiswa)
+        $perDesa = $penempatan->whereNotNull('location_program')->unique('id_desa')->pluck('location_program', 'id_desa');
+        $perKecamatan = $desa->whereNotNull('id_kecamatan')->groupBy('id_kecamatan')
+            ->map(fn (Collection $rows) => $rows->map(fn ($r) => $perDesa[$r->id_desa] ?? null)->filter()->countBy()->sortDesc()->keys()->first());
+        $perPic = DB::table('pic_dlh')->whereNotNull('id_kecamatan')->whereNotNull('location_program')
+            ->orderByDesc('created_at')->orderByDesc('id_pic_dlh')->get(['id_kecamatan', 'location_program'])
+            ->unique('id_kecamatan')->pluck('location_program', 'id_kecamatan');
+
+        return $desa->mapWithKeys(fn ($r) => [
+            $r->id_desa => $nama[$perDesa[$r->id_desa] ?? $perKecamatan[(string) $r->id_kecamatan] ?? $perPic[(string) $r->id_kecamatan] ?? ''] ?? null,
+        ])->filter();
     }
 
     /**

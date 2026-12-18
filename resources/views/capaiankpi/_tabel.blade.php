@@ -2,11 +2,8 @@
      $publik (modal landing): tanpa export; detail PTS = baris collapse dimuat saat dibuka (drilldown.js) --}}
 @php
     use App\Http\Requests\CapaianKpiRequest;
-    use App\Models\PenguranganSampah;
     use App\Services\PenguranganSampahService;
     use Illuminate\Support\Carbon;
-    $persen = fn ($v) => PenguranganSampah::formatPersen($v === null ? null : (float) $v);
-    $klasterOf = fn ($k) => PenguranganSampah::KLASTER[$k] ?? null;
     $semua = PenguranganSampahService::SEMUA_BULAN;
     $publik ??= false;
     $rute = $publik ? 'login.capaian-kpi' : 'capaian-kpi';
@@ -24,14 +21,6 @@
     $sortIcon = fn ($kolom) => $params['sort'] !== $kolom ? 'ri-arrow-up-down-line' : ($params['dir'] === 'asc' ? 'ri-arrow-up-line' : 'ri-arrow-down-line');
     // aria-sort hanya di kolom aktif (laporan.css menebalkan ikonnya)
     $ariaSort = fn ($kolom) => $params['sort'] !== $kolom ? '' : 'aria-sort='.($params['dir'] === 'asc' ? 'ascending' : 'descending');
-    // Label PTS: 0 → a, 25 → z, 26 → aa
-    $huruf = function (int $i) {
-        for ($s = '', $i++; $i > 0; $i = intdiv($i - 1, 26)) {
-            $s = chr(97 + ($i - 1) % 26).$s;
-        }
-
-        return $s;
-    };
 @endphp
 <form data-filter class="row g-3 align-items-start mb-4">
     @if ($params['sort'])
@@ -54,8 +43,13 @@
             </select>
         </div>
         @unless ($publik)
-            <a href="{{ route('capaian-kpi.export', $filterAktif) }}"
-               class="btn btn-sm btn-success btn-filter align-self-start" title="Export sesuai filter & pencarian"><i class="ri-file-excel-2-line" aria-hidden="true"></i> Export</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('capaian-kpi.export', $filterAktif) }}"
+                   class="btn btn-sm btn-success btn-filter" title="Export sesuai filter & pencarian"><i class="ri-file-excel-2-line" aria-hidden="true"></i> Export</a>
+                {{-- Kelurahan tanpa kab/kota & PTS tanpa lokasi; ikut bulan & pencarian --}}
+                <x-button variant="warning" class="btn-filter" icon="ri-error-warning-line" title="Data Belum Diatur"
+                    :modal="route('capaian-kpi.belum-diatur', $filterAktif)" :disabled="! $jumlahBelumDiatur">Belum Diatur <span class="badge bg-white text-warning">{{ $jumlahBelumDiatur }}</span></x-button>
+            </div>
         @endunless
     </div>
     <div class="col-md-5 col-lg-4 ms-md-auto">
@@ -84,69 +78,16 @@
                 <tr class="table-warning">
                     <td colspan="{{ $jumlahKolom }}" class="fw-bold">{{ $kabKota ?: 'Kabupaten/Kota belum diatur' }}</td>
                 </tr>
-                @foreach ($perKab->groupBy(fn ($r) => $r->kecamatan ?? '') as $kecamatan => $perKec)
-                    <tr>
-                        <td colspan="{{ $jumlahKolom }}" class="fw-semibold"><span class="text-muted fw-normal">Kecamatan</span> {{ $kecamatan ?: '-' }}</td>
-                    </tr>
-                    @foreach ($perKec as $kel)
-                        <tr class="table-light">
-                            <td class="text-center fw-medium">{{ $no++ }}</td>
-                            <td class="fw-medium">{{ $kel->desa }}</td>
-                            <td class="text-center">{{ $persen($kel->persen_ketaatan) }}</td>
-                            <td class="text-center">{{ $persen($kel->persen_pengelolaan) }}</td>
-                            <td class="text-center">{{ $persen($kel->persen) }}</td>
-                            <td class="text-center text-nowrap">{{ PenguranganSampah::formatBaseline($kel->baseline, $kel->satuan_baseline) }}</td>
-                            <td></td>
-                            <td></td>
-                            <td class="text-center">@if ($k = $klasterOf($kel->klaster))<span class="badge {{ $k['badge'] }}">{{ $k['label'] }}</span>@else - @endif</td>
-                            <td></td>
-                        </tr>
-                        @forelse ($kel->pt as $pt)
-                            <tr>
-                                <td></td>
-                                <td>{{ $huruf($loop->index) }}. {{ $pt->nama_pt }}</td>
-                                <td class="text-center">{{ $persen($pt->persen_ketaatan) }}</td>
-                                <td class="text-center">{{ $persen($pt->persen_pengelolaan) }}</td>
-                                <td class="text-center">{{ $persen($pt->persen) }}</td>
-                                <td></td>
-                                <td class="text-center">{{ PenguranganSampah::formatAngka($pt->jumlah_mahasiswa) }}</td>
-                                <td class="text-center">{{ PenguranganSampah::formatAngka($pt->jumlah_dpl) }}</td>
-                                <td class="text-center">@if ($k = $klasterOf($pt->klaster))<span class="badge {{ $k['badge'] }}">{{ $k['label'] }}</span>@else - @endif</td>
-                                <td class="text-center">
-                                    @if ($publik)
-                                        @php $detailId = 'kpi-detail-'.$kel->id_desa.'-'.$pt->kodept; @endphp
-                                        <button type="button" class="btn btn-sm btn-icon btn-primary" data-detail-toggle="{{ $detailId }}"
-                                            aria-controls="{{ $detailId }}" aria-expanded="false"
-                                            title="Detail {{ $pt->nama_pt }} - {{ $kel->desa }}" aria-label="Detail {{ $pt->nama_pt }}">
-                                            <i class="ri-eye-line" aria-hidden="true"></i>
-                                        </button>
-                                    @else
-                                        <x-button.icon action="view" :modal="route('capaian-kpi.detail', ['desa' => $kel->id_desa, 'kodept' => $pt->kodept, 'bulan' => $bulan])"
-                                            :title="'Detail '.$pt->nama_pt.' - '.$kel->desa" :aria-label="'Detail '.$pt->nama_pt" />
-                                    @endif
-                                </td>
-                            </tr>
-                            @if ($publik)
-                                {{-- Evaluasi pendataan sampah PTS: dimuat sekali saat baris dibuka --}}
-                                <tr id="{{ $detailId }}" class="d-none"
-                                    data-detail-src="{{ route('login.capaian-kpi.detail', ['desa' => $kel->id_desa, 'kodept' => $pt->kodept, 'bulan' => $bulan]) }}">
-                                    <td colspan="{{ $jumlahKolom }}" class="bg-lighter text-start kpi-detail-cell" data-detail-body aria-live="polite">
-                                        <span class="text-muted small">Memuat evaluasi…</span>
-                                    </td>
-                                </tr>
-                            @endif
-                        @empty
-                            <tr>
-                                <td></td>
-                                <td colspan="{{ $jumlahKolom - 1 }}" class="text-muted small">Belum ada perguruan tinggi yang ditempatkan</td>
-                            </tr>
-                        @endforelse
-                    @endforeach
-                @endforeach
+                @include('capaiankpi._kelurahan', ['daftar' => $perKab, 'no' => $no, 'detailCollapse' => $publik ? 'login.capaian-kpi.detail' : null])
+                @php $no += $perKab->count(); @endphp
             @empty
                 <tr>
                     <td colspan="{{ $jumlahKolom }}" class="text-center text-muted">
-                        {{ $params['q'] ? 'Tidak ada kelurahan/desa yang cocok dengan pencarian' : 'Belum ada kelurahan/desa dengan data pendataan sampah' }}
+                        @if (! $publik && $jumlahBelumDiatur)
+                            Tidak ada di tabel ini, lihat tombol Belum Diatur
+                        @else
+                            {{ $params['q'] ? 'Tidak ada kelurahan/desa yang cocok dengan pencarian' : 'Belum ada data kelurahan/desa' }}
+                        @endif
                     </td>
                 </tr>
             @endforelse
