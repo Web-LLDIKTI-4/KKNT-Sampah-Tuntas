@@ -125,6 +125,9 @@ class DataTablesEndpointSweepTest extends TestCase
         'pendataanpemilahan/listdata.blade.php' => ['mahasiswa'],
     ];
 
+    // Endpoint yang {email}-nya milik DPL, bukan mahasiswa
+    private const DPL_EMAIL_ROUTES = ['admlaporandpl.listdataserver'];
+
     private function roles(RouteItem $route): array
     {
         foreach ($route->gatherMiddleware() as $mw) {
@@ -181,7 +184,8 @@ class DataTablesEndpointSweepTest extends TestCase
                 continue;
             }
             $butuhEmail = in_array('email', $route->parameterNames(), true);
-            $uri = $butuhEmail ? str_replace('{email}', rawurlencode($mhs->email), $route->uri()) : $route->uri();
+            $email = in_array($route->getName(), self::DPL_EMAIL_ROUTES, true) ? $akun['dpl']->email : $mhs->email;
+            $uri = $butuhEmail ? str_replace('{email}', rawurlencode($email), $route->uri()) : $route->uri();
 
             $variasi = ['order default (kolom 0 asc)' => []];
             foreach ($ep['columns'] as $i => $c) {

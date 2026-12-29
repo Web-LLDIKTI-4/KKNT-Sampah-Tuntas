@@ -235,13 +235,6 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
 
     //semua route dalam grup ini hanya bisa diakses oleh operator
 
-    Route::get('admlaporandpl', [AdmlaporandplController::class, 'index']);
-    Route::get('admlaporandpl/listdatagroup', [AdmlaporandplController::class, 'listdatagroup'])->name('admlaporandpl.listdatagroup');
-    Route::get('admlaporandpl/listdatagrouping', [AdmlaporandplController::class, 'listdatagrouping'])->name('admlaporandpl.listdatagrouping');
-    Route::get('admlaporandpl/listdata/{email}', [AdmlaporandplController::class, 'listdata'])->name('admlaporandpl.listdata');
-    Route::get('admlaporandpl/listdataserver/{email}', [AdmlaporandplController::class, 'listdataserver'])->name('admlaporandpl.listdataserver');
-    Route::get('admlaporandpl/export/{email}', [AdmlaporandplController::class, 'export'])->middleware('throttle:3,1');
-
     // Modul legacy: diganti admlogkegiatan; link export lama tetap redirect
     Route::redirect('admlogharian', 'admlogkegiatan');
     Route::get('admlogharian/export', [AdmlogharianController::class, 'export'])->middleware('throttle:3,1');
@@ -419,6 +412,16 @@ Route::middleware(['auth', 'role:dpl,admin,pt,kepala,pemda'])->group(function ()
     Route::get('lapcapaiankegiatan/listdata', [LapcapaiankegiatanController::class, 'listdata'])->name('lapcapaiankegiatan.listdata');
     Route::get('lapcapaiankegiatan/listdataserver', [LapcapaiankegiatanController::class, 'listdataserver'])->middleware('throttle:60,1')->name('lapcapaiankegiatan.listdataserver');
     Route::get('lapcapaiankegiatan/export', [LapcapaiankegiatanController::class, 'export'])->middleware('throttle:3,1');
+});
+
+// Log bulanan DPL: admin semua, pt hanya DPL miliknya (Dpl::visibleTo)
+Route::middleware(['auth', 'role:admin,pt'])->group(function () {
+    Route::get('admlaporandpl', [AdmlaporandplController::class, 'index']);
+    Route::get('admlaporandpl/listdatagroup', [AdmlaporandplController::class, 'listdatagroup'])->name('admlaporandpl.listdatagroup');
+    Route::get('admlaporandpl/listdatagrouping', [AdmlaporandplController::class, 'listdatagrouping'])->name('admlaporandpl.listdatagrouping');
+    Route::get('admlaporandpl/listdata/{email}', [AdmlaporandplController::class, 'listdata'])->name('admlaporandpl.listdata');
+    Route::get('admlaporandpl/listdataserver/{email}', [AdmlaporandplController::class, 'listdataserver'])->name('admlaporandpl.listdataserver');
+    Route::get('admlaporandpl/export/{email}', [AdmlaporandplController::class, 'export'])->middleware('throttle:3,1');
 });
 
 Route::middleware(['auth', 'role:admin,pt,kepala,pemda'])->group(function () {

@@ -35,7 +35,7 @@ class AdmlaporandplController extends Controller
 
             $whitelist = ['nama_dpl', 'nama_pt', 'count_log'];
             // Builder + eager load: no per-row queries for user, PT, and report count
-            $query = Dpl::query()
+            $query = Dpl::visibleTo($request->user())
                 ->with(['user:id,email,name', 'sp:npsn,nm_lemb'])
                 ->withCount('dpllaporan as count_log')
                 ->unless($this->hasClientOrder($whitelist), fn ($q) => $q->orderBy('created_at', 'desc')->orderBy('dpl.id_dpl', 'desc'));
@@ -74,12 +74,15 @@ class AdmlaporandplController extends Controller
         }
     }
 
-    public function listdata()
+    public function listdata(Request $request, string $email)
     {
+        $this->authorizeDpl($request, $email);
+
         return view('laporandpl.listdata');
     }
-    public function listdataserver(Request $request, String $email)
+    public function listdataserver(Request $request, string $email)
     {
+        $this->authorizeDpl($request, $email);
 
         if ($request->ajax()) {
             $this->sanitizeDataTablesInput();
@@ -100,7 +103,18 @@ class AdmlaporandplController extends Controller
                 ->make(true);
         }
     }
-    public function export(String $email){
+    public function export(Request $request, string $email)
+    {
+        $this->authorizeDpl($request, $email);
+
         return (new LogbulanandplExport($email))->download('logbulanan_dpl_'.date('Y-m-d_H-i-s').'.xlsx');
+    }
+
+    // Admin juga boleh membuka laporan yang master DPL-nya sudah tidak ada
+    private function authorizeDpl(Request $request, string $email): void
+    {
+        $user = $request->user();
+
+        abort_unless($user->role === 'admin' || Dpl::canBeViewedBy($user, $email), 404);
     }
 }

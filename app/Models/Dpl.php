@@ -26,6 +26,11 @@ class Dpl extends Model
         };
     }
 
+    public static function canBeViewedBy(User $user, ?string $email): bool
+    {
+        return $email !== null && static::visibleTo($user)->where('email', $email)->exists();
+    }
+
     // Sudah punya akun login (role apa pun) => email terkunci
     public function hasAccount(): bool
     {

@@ -425,6 +425,11 @@
                                 @endif --}}
                                 @if (Auth::user()->role === 'pt')
                                     <li class="nav-item">
+                                        <a class="nav-link mega-dropdown-link d-flex align-items-center" href="{{ url('admlaporandpl') }}">
+                                            <i class="menu-icon tf-icons ri-circle-line me-2"></i> Log Bulanan DPL
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
                                         <a class="nav-link mega-dropdown-link d-flex align-items-center" href="{{ url('pttugasakhir') }}">
                                             <i class="menu-icon tf-icons ri-circle-line me-2"></i> Laporan Akhir
                                         </a>

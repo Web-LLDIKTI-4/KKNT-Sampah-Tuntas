@@ -158,7 +158,7 @@ class ExportNullSafeSearchTest extends TestCase
     public function test_non_admin_tidak_bisa_export_admin(): void
     {
         $this->loginAs('pt');
-        foreach (['admfreeform/export', 'admstructureform/export', 'laptugasakhir/export', 'admlaporandpl/export/x@uji.test'] as $uri) {
+        foreach (['admfreeform/export', 'admstructureform/export', 'laptugasakhir/export'] as $uri) {
             $res = $this->get($uri);
             $this->assertTrue($res->isRedirect(), $uri);
         }

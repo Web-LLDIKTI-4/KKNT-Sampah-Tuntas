@@ -130,9 +130,9 @@ class AdmlaporandplGroupTest extends TestCase
         }
     }
 
-    public function test_non_admin_ditolak(): void
+    public function test_role_selain_admin_dan_pt_ditolak(): void
     {
-        foreach (['dpl', 'pt', 'kepala'] as $role) {
+        foreach (['dpl', 'kepala', 'pemda', 'mahasiswa'] as $role) {
             $this->loginAs($role);
             $this->assertTrue($this->getJson('admlaporandpl/listdatagrouping?draw=1', $this->ajax)->isRedirect(), $role);
         }
