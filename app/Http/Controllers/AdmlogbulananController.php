@@ -49,13 +49,14 @@ class AdmlogbulananController extends StudentLogReportController
             ->addColumn('nm_lemb', fn ($row) => $row->mahasiswa->sp->nm_lemb ?? 'Nama Perguruan Tinggi tidak tersedia')
             ->editColumn('deskripsi', fn ($row) => HtmlSanitizer::clean($row->deskripsi).'<br>'.HtmlSanitizer::link($row->tautan))
             ->addColumn('nama_bulan', fn ($row) => Carbon::create()->month((int) $row->bulan)->translatedFormat('F'))
-            ->addColumn('action', fn ($row) => $canGrade && $row->nilai === null
+            // DPL pembimbing bisa menilai dan mengubah nilai yang sudah disimpan
+            ->addColumn('action', fn ($row) => trim(e($row->nilai).' '.($canGrade
                 ? ActionButtons::modal(
                     url('admlogbulanan/formpenilaian/'.$row->id_logbulanan),
-                    'Berikan Nilai',
+                    $row->nilai === null ? 'Berikan Nilai' : 'Edit',
                     'Penilaian Log Bulanan',
                 )
-                : e($row->nilai))
+                : '')))
             ->rawColumns(['deskripsi', 'action']);
     }
 
@@ -71,6 +72,7 @@ class AdmlogbulananController extends StudentLogReportController
             XlsxStreamer::column('Bulan', 'bulan', 8, 'number'),
             XlsxStreamer::column('Deskripsi', fn (Logbulanan $row) => HtmlSanitizer::plainText($row->deskripsi), 70),
             XlsxStreamer::column('Nilai', 'nilai', 8, 'number'),
+            XlsxStreamer::column('Catatan Hasil Verifikasi', 'hasil_verifikasi', 40),
         ]))
             ->info(['Mahasiswa' => $student?->nama, 'Email' => $email])
             ->download('logbulanan_mahasiswa_'.date('Y-m-d_H-i-s').'.xlsx', $rows);
@@ -81,10 +83,7 @@ class AdmlogbulananController extends StudentLogReportController
         $logbulanan = Logbulanan::findOrFail($id);
         $this->authorizeStudent($request, $logbulanan->email);
 
-        return view('logbulanan.dpl.penilaian', [
-            'logbulanan' => $logbulanan,
-            'anilai' => PenilaianLogbulananRequest::PILIHAN_NILAI,
-        ]);
+        return view('logbulanan.dpl.penilaian', ['logbulanan' => $logbulanan]);
     }
 
     public function updatenilai(PenilaianLogbulananRequest $request)
@@ -98,7 +97,8 @@ class AdmlogbulananController extends StudentLogReportController
         }
 
         $logbulanan->update([
-            'nilai' => $request->validated('nilai'),
+            // Seragamkan format: "087.50" -> "87.5", "-0" -> "0"
+            'nilai' => (string) (round((float) $request->validated('nilai'), 2) + 0),
             'hasil_verifikasi' => $request->validated('hasil_verifikasi'),
             'verifikator' => $request->user()->email,
         ]);

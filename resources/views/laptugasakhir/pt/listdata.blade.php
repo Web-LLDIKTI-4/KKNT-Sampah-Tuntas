@@ -14,6 +14,8 @@
     </div>
 </div>
 
+<x-button.export url="{{ route('pttugasakhir.export') }}" table="#dataTable" />
+
 <script type="text/javascript">
   $(function () {
     var table = $('#dataTable').DataTable({
@@ -33,7 +35,7 @@
             {data: 'DT_RowIndex', name: 'DT_RowIndex', className: 'text-center', orderable: false, searchable: false},
             {data: 'nim', name: 'nim', className: 'text-center'},
             {data: 'nama', name: 'nama'},
-            {data: 'tugas_akhir', name: 'tugas_akhir', className: 'text-wrap text-break'},
+            {data: 'tugas_akhir', name: 'tugas_akhir', className: 'text-wrap text-break', orderable: false, searchable: false},
             {data: 'nilai_tugasakhir', name: 'nilai_tugasakhir', className: 'text-center', searchable: false, defaultContent: 'Belum dinilai'},
         ],
         layout: {

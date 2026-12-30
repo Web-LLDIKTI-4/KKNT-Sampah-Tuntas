@@ -42,7 +42,7 @@ class DpllaptugasakhirController extends Controller
                 .'<form method="post" action="'.e(url('dpllaptugasakhir/nilai')).'" id="form-nilai-'.e($row->id_tugasakhir).'">'
                 .csrf_field().method_field('PUT')
                 .'<input type="hidden" name="id_tugasakhir" value="'.e($row->id_tugasakhir).'">'
-                .'<input type="number" name="nilai_dpl" min="0" max="100" class="form-control form-control-sm col-md-5 text-center" value="'.e($row->nilai_dpl).'">'
+                .'<input type="number" name="nilai_dpl" min="0" max="100" step="0.01" inputmode="decimal" style="min-width: 90px" class="form-control form-control-sm text-center" value="'.e($row->nilai_dpl).'">'
                 .'</form></div>')
             ->rawColumns(['nim', 'action', 'tautan'])
             ->make(true);
@@ -55,7 +55,7 @@ class DpllaptugasakhirController extends Controller
             return $this->notFound();
         }
 
-        $tugas->update(['nilai_dpl' => (int) $request->validated('nilai_dpl'), 'email_dpl' => $request->user()->email]);
+        $tugas->update(['nilai_dpl' => (float) $request->validated('nilai_dpl'), 'email_dpl' => $request->user()->email]);
 
         return $this->saved('Data berhasil diupdate!');
     }

@@ -70,7 +70,7 @@ class PersonMasterTest extends TestCase
         $this->assertDatabaseMissing('dpl', ['id_dpl' => $dpl->id_dpl]);
         $this->assertDatabaseMissing('users', ['email' => $dpl->email]);
         $this->assertNull($ta->fresh()->email_dpl);
-        $this->assertSame(88, $ta->fresh()->nilai_dpl);
+        $this->assertSame(88.0, $ta->fresh()->nilai_dpl);
         // Nilai dari DPL tetap ada, hanya dilepas
         $this->assertNull($nilai->fresh()->email_dpl);
     }

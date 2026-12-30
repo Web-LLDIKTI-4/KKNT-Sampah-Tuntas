@@ -15,7 +15,7 @@ class NilaiTugasakhirRequest extends AjaxFormRequest
     {
         return [
             'id_tugasakhir' => ['required', 'uuid'],
-            'nilai_dpl' => ['required', 'integer', 'between:0,100'],
+            'nilai_dpl' => ['required', 'numeric', 'decimal:0,2', 'between:0,100'],
         ];
     }
 
@@ -23,7 +23,8 @@ class NilaiTugasakhirRequest extends AjaxFormRequest
     {
         return [
             'nilai_dpl.required' => 'Nilai DPL harus di isi.',
-            'nilai_dpl.integer' => 'Nilai DPL harus angka.',
+            'nilai_dpl.numeric' => 'Nilai DPL harus angka.',
+            'nilai_dpl.decimal' => 'Nilai DPL maksimal 2 angka di belakang koma.',
             'nilai_dpl.between' => 'Nilai DPL harus 0 - 100.',
         ];
     }

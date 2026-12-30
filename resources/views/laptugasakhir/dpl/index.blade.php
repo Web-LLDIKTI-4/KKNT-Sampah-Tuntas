@@ -60,7 +60,7 @@ $(function(){
 
                         // Menampilkan pesan error pada setiap field
                         $.each(errors, function(key, value) {
-                            var inputField = $('[name="' + key + '"]');
+                            var inputField = $('#' + id).find('[name="' + key + '"]');
                             inputField.after('<span class="errors-message text-danger">' + value[0] + '</span>');
                             // Menambahkan event listener untuk menghapus pesan error saat field mendapatkan fokus
                             inputField.on('focus', function(){

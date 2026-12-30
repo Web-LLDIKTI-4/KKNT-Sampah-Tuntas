@@ -104,13 +104,100 @@ class ReportGradingTest extends TestCase
         $lain = Logbulanan::factory()->create(['email' => Mahasiswa::factory()->create()->email, 'nilai' => null]);
 
         $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $lain->id_logbulanan, 'nilai' => '80'])->assertForbidden();
-        $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $milik->id_logbulanan, 'nilai' => '85'])
-            ->assertJsonValidationErrors('nilai', 'errors');
+        foreach (['', 'abc', '-1', '100.01', '101', '86.875', '1e1'] as $invalid) {
+            $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $milik->id_logbulanan, 'nilai' => $invalid])
+                ->assertJsonValidationErrors('nilai', 'errors');
+        }
+        $this->assertNull($milik->fresh()->nilai);
         $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $milik->id_logbulanan, 'nilai' => '80', 'hasil_verifikasi' => 'Baik'])
             ->assertJson(['success' => true]);
 
         $this->assertSame('80', $milik->fresh()->nilai);
         $this->assertNull($lain->fresh()->nilai);
+    }
+
+    public function test_log_bulanan_grade_accepts_decimals_between_0_and_100(): void
+    {
+        $dpl = $this->loginAs('dpl');
+        $log = Logbulanan::factory()->create(['email' => $this->bimbingan($dpl)->email, 'nilai' => null]);
+
+        $this->get('admlogbulanan/formpenilaian/'.$log->id_logbulanan)->assertOk()
+            ->assertSee('type="number" name="nilai"', false)->assertDontSee('<select', false);
+
+        foreach (['0' => '0', '-0' => '0', '86.87' => '86.87', '87.5' => '87.5', '087.50' => '87.5', '100.00' => '100'] as $input => $stored) {
+            $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $log->id_logbulanan, 'nilai' => (string) $input])
+                ->assertJson(['success' => true]);
+            $this->assertSame($stored, $log->fresh()->nilai);
+        }
+    }
+
+    public function test_verification_note_is_shown_escaped_in_detail_and_rekap(): void
+    {
+        $dpl = $this->loginAs('dpl');
+        $email = $this->bimbingan($dpl)->email;
+        Logbulanan::factory()->create(['email' => $email, 'nilai' => '86.87', 'hasil_verifikasi' => 'Bagus <script>x</script>']);
+        $escaped = 'Bagus &lt;script&gt;x&lt;/script&gt;';
+
+        $this->get('admlogbulanan/listdata/'.$email)->assertOk()->assertSee('Catatan Hasil Verifikasi');
+        $this->getJson('admlogbulanan/listdataserver/'.$email.'?draw=1', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertJsonPath('data.0.hasil_verifikasi', $escaped);
+        $action = $this->getJson('admlogbulanan/listdataserver/'.$email.'?draw=1', ['X-Requested-With' => 'XMLHttpRequest'])->json('data.0.action');
+        $this->assertStringStartsWith('86.87 ', $action);
+        $this->assertStringContainsString('Edit', $action);
+        $this->get('dplmentoring/rekapnilai/'.base64_encode($email))->assertOk()
+            ->assertSee('Catatan Hasil Verifikasi')->assertSee('86.87')->assertSee($escaped, false);
+    }
+
+    public function test_mentor_dpl_can_edit_saved_grade_but_others_only_see_it(): void
+    {
+        $dpl = $this->loginAs('dpl');
+        $mhs = $this->bimbingan($dpl);
+        $mhs->update(['kodept' => '900001']);
+        $log = Logbulanan::factory()->create(['email' => $mhs->email, 'nilai' => '8.75', 'hasil_verifikasi' => 'Lama']);
+
+        $this->get('admlogbulanan/formpenilaian/'.$log->id_logbulanan)->assertOk()
+            ->assertSee('value="8.75"', false)->assertSee('Lama')->assertSee('data-ajax-form', false);
+        $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $log->id_logbulanan, 'nilai' => '87.5', 'hasil_verifikasi' => 'Baru'])
+            ->assertJson(['success' => true]);
+        $this->assertSame(['87.5', 'Baru'], [$log->fresh()->nilai, $log->fresh()->hasil_verifikasi]);
+
+        // Role lain hanya melihat nilai, tanpa tombol
+        $this->loginAs('pt', ['email' => $mhs->kodept]);
+        $this->getJson('admlogbulanan/listdataserver/'.$mhs->email.'?draw=1', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertJsonPath('data.0.action', '87.5');
+        $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $log->id_logbulanan, 'nilai' => '10']);
+        $this->loginAs('dpl');
+        $this->put('admlogbulanan/updatenilai', ['id_logbulanan' => $log->id_logbulanan, 'nilai' => '10'])->assertForbidden();
+        $this->assertSame('87.5', $log->fresh()->nilai);
+    }
+
+    public function test_tugas_akhir_grade_accepts_decimals_and_is_shown_everywhere(): void
+    {
+        $ajax = ['X-Requested-With' => 'XMLHttpRequest'];
+        $dpl = $this->loginAs('dpl');
+        $mhs = $this->bimbingan($dpl);
+        $mhs->update(['kodept' => '900001']);
+        $ta = Tugasakhir::factory()->create(['email' => $mhs->email]);
+
+        foreach (['', 'abc', '-1', '100.01', '86.875'] as $invalid) {
+            $this->put('dpllaptugasakhir/nilai', ['id_tugasakhir' => $ta->id_tugasakhir, 'nilai_dpl' => $invalid])
+                ->assertJsonValidationErrors('nilai_dpl', 'errors');
+        }
+        foreach (['0' => 0.0, '100' => 100.0, '87.5' => 87.5, '86.87' => 86.87] as $input => $stored) {
+            $this->put('dpllaptugasakhir/nilai', ['id_tugasakhir' => $ta->id_tugasakhir, 'nilai_dpl' => (string) $input])
+                ->assertJson(['success' => true]);
+            $this->assertSame($stored, $ta->fresh()->nilai_dpl);
+        }
+        $this->assertStringContainsString('value="86.87"', $this->getJson('dpllaptugasakhir/listdataserver?draw=1', $ajax)->json('data.0.action'));
+
+        $this->loginAs('pt', ['email' => $mhs->kodept]);
+        $this->assertEquals(86.87, $this->getJson('pttugasakhir/listdataserver?draw=1', $ajax)->assertOk()->json('data.0.nilai_tugasakhir'));
+
+        // Bilangan bulat tetap tampil tanpa ".00", termasuk lewat subquery
+        $ta->update(['nilai_dpl' => 80]);
+        $this->assertEquals('80', $this->getJson('pttugasakhir/listdataserver?draw=1', $ajax)->json('data.0.nilai_tugasakhir'));
+        $nilai = Mahasiswa::whereKey($mhs->id_mahasiswa)->select(['n' => Tugasakhir::nilaiTerbaru('mahasiswa.email')])->value('n');
+        $this->assertSame('80', (string) $nilai);
     }
 
     public function test_only_mentor_dpl_can_grade_tugas_akhir(): void
@@ -125,7 +212,7 @@ class ReportGradingTest extends TestCase
         $this->put('dpllaptugasakhir/nilai', ['id_tugasakhir' => $milik->id_tugasakhir, 'nilai_dpl' => 90])
             ->assertJson(['success' => true]);
 
-        $this->assertSame(90, $milik->fresh()->nilai_dpl);
+        $this->assertSame(90.0, $milik->fresh()->nilai_dpl);
         $this->assertNull($lain->fresh()->nilai_dpl);
     }
 

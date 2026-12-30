@@ -14,11 +14,12 @@ class Tugasakhir extends Model
     protected $guarded = ['id_tugasakhir'];
     protected $primaryKey = 'id_tugasakhir'; // Tentukan primary key sesuai dengan struktur tabel
     protected $with = ['mahasiswa','dplmentoring'];
+    protected $casts = ['nilai_dpl' => 'float']; // 80.00 tampil 80
 
     // Subquery nilai DPL pada laporan akhir terbaru per email
     public static function nilaiTerbaru(string $emailColumn): Builder
     {
-        return static::select('nilai_dpl')
+        return static::selectRaw('nilai_dpl + 0e0') // float: 80.00 tampil 80
             ->whereColumn('tugasakhir.email', $emailColumn)
             ->latest('tugasakhir.created_at')->orderByDesc('tugasakhir.id_tugasakhir')->limit(1);
     }

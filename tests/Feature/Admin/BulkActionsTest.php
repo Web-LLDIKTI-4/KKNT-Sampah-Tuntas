@@ -337,7 +337,7 @@ class BulkActionsTest extends TestCase
         $this->assertNull($nilai->fresh()->email_dpl);
         $this->assertNull($freeform->fresh()->email_dpl);
         $this->assertNull($ta->fresh()->email_dpl);
-        $this->assertSame(90, $ta->fresh()->nilai_dpl);
+        $this->assertSame(90.0, $ta->fresh()->nilai_dpl);
         $this->assertDatabaseMissing('dpl_mentoring', ['email_dpl' => $user->email]);
         $this->assertDatabaseMissing('dpl_laporan_bulanan', ['email' => $user->email]);
     }

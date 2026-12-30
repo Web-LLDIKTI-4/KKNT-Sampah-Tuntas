@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Dpl;
 
-use App\Http\Requests\Dpl\PenilaianLogbulananRequest;
 use App\Models\Desa;
 use App\Models\Dplmentoring;
 use App\Models\Kecamatan;
@@ -257,11 +256,8 @@ class MentoringExportTest extends TestCase
         $cici = $this->mentee($dpl, ['nim' => '100000003']);
         $other = $this->mentee(User::factory()->role('dpl')->create(), ['nim' => '200000001']);
 
-        $this->assertContains('10', PenilaianLogbulananRequest::PILIHAN_NILAI);
-        $this->assertContains('20', PenilaianLogbulananRequest::PILIHAN_NILAI);
-        $this->assertContains('100', PenilaianLogbulananRequest::PILIHAN_NILAI);
-        // (10 + 20 + 20) / 3 = 16.666… -> 16.67; empty, null, non-numeric & off-list values ignored
-        foreach (['10', '20', '20', '', null, 'abc', '5', '0', ' 80', '80a', '100.5'] as $nilai) {
+        // (0 + 86.87 + 87.5) / 3 = 58.123… -> 58.12; empty, null, non-numeric & out-of-range values ignored
+        foreach (['0', '86.87', '87.5', '', null, 'abc', '-5', ' 80', '80a', '100.5'] as $nilai) {
             Logbulanan::factory()->create(['email' => $ani->email, 'nilai' => $nilai]);
         }
         // Grades of others never leak in
@@ -279,7 +275,7 @@ class MentoringExportTest extends TestCase
         $this->assertCount(3, $this->dataRows($ws));
 
         $cell = $ws->getCell('H'.$this->exportRow($ws, '100000001'));
-        $this->assertSame(16.67, (float) $cell->getValue());
+        $this->assertSame(58.12, (float) $cell->getValue());
         $this->assertNotSame('s', $cell->getDataType());
         $this->assertSame('-', $this->cellText($ws, 'H'.$this->exportRow($ws, '100000002')));
         $this->assertEquals(90, $ws->getCell('H'.$this->exportRow($ws, '100000003'))->getValue());

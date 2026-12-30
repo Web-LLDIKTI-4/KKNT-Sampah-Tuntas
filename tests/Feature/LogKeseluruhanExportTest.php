@@ -213,16 +213,18 @@ class LogKeseluruhanExportTest extends TestCase
     public function test_log_bulanan_per_mahasiswa_isi_dan_null_safe(): void
     {
         $mhs = $this->d['mhsA1'];
-        Logbulanan::where('email', $mhs->email)->where('bulan', 9)->update(['deskripsi' => '<p>Kegiatan <b>bank sampah</b></p>', 'nilai' => 90]);
+        Logbulanan::where('email', $mhs->email)->where('bulan', 9)->update(['deskripsi' => '<p>Kegiatan <b>bank sampah</b></p>', 'nilai' => 90, 'hasil_verifikasi' => '=1+1']);
         Logbulanan::where('email', $mhs->email)->where('bulan', 8)->update(['deskripsi' => '=HYPERLINK("http://x","klik")']);
 
         $ws = $this->perMahasiswa('admlogbulanan', $mhs->email);
-        $this->assertSame(['No.', 'NIM', 'Nama Mahasiswa', 'Nama Perguruan Tinggi', 'Bulan', 'Deskripsi', 'Nilai'], $this->headerRow($ws));
+        $this->assertSame(['No.', 'NIM', 'Nama Mahasiswa', 'Nama Perguruan Tinggi', 'Bulan', 'Deskripsi', 'Nilai', 'Catatan Hasil Verifikasi'], $this->headerRow($ws));
         $this->assertCount(2, $this->dataRows($ws));
         $this->assertCellIsText($ws, 'F4', '=HYPERLINK("http://x","klik")');
         $this->assertStringNotContainsString('<', $this->cellText($ws, 'F5'));
         $this->assertStringContainsString('bank sampah', $this->cellText($ws, 'F5'));
         $this->assertEquals(90, $ws->getCell('G5')->getValue());
+        $this->assertCellIsText($ws, 'H5', '=1+1');
+        $this->assertSame('-', $this->cellText($ws, 'H4'));
 
         // PT tidak ada di master → tetap 200, kolom PT "-"
         $this->d['ptA']->delete();
@@ -287,11 +289,13 @@ class LogKeseluruhanExportTest extends TestCase
     public function test_log_bulanan_header_standar_isi_dan_anti_formula(): void
     {
         $mhs = $this->d['mhsA1'];
-        Logbulanan::where('email', $mhs->email)->where('bulan', 9)->update(['deskripsi' => '<p>Kegiatan <b>bank sampah</b></p>', 'nilai' => 90]);
+        Logbulanan::where('email', $mhs->email)->where('bulan', 9)->update(['deskripsi' => '<p>Kegiatan <b>bank sampah</b></p>', 'nilai' => 90, 'hasil_verifikasi' => '=1+1']);
         Logbulanan::where('email', $mhs->email)->where('bulan', 8)->update(['deskripsi' => '=HYPERLINK("http://x","klik")']);
 
         $ws = $this->xlsxFromWriter(fn ($path) => (new LogBulananLengkapExport($this->user('dpl', 'dplA@uji.test')))->writeTo($path));
-        $this->assertHeaderStandar($ws, ['No.', 'Timestamp', 'Email Address', 'Nama Mahasiswa', 'Nomor Kontak', 'NIM', 'Nama Perguruan Tinggi', 'Bulan', 'Deskripsi', 'Nilai'], 'J');
+        $this->assertHeaderStandar($ws, ['No.', 'Timestamp', 'Email Address', 'Nama Mahasiswa', 'Nomor Kontak', 'NIM', 'Nama Perguruan Tinggi', 'Bulan', 'Deskripsi', 'Nilai', 'Catatan Hasil Verifikasi'], 'K');
+        $this->assertCellIsText($ws, 'K5', '=1+1');
+        $this->assertSame('-', $this->cellText($ws, 'K4'));
 
         // Urut tahun, bulan: baris 4 = Agustus, baris 5 = September
         $this->assertSame('mhsA1@uji.test', $this->cellText($ws, 'C5'));

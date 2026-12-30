@@ -662,6 +662,7 @@ Route::middleware(['auth', 'role:pt'])->group(function () {
     Route::get('pttugasakhir', [PttugasakhirController::class, 'index'])->name('pttugasakhir');
     Route::get('pttugasakhir/listdata', [PttugasakhirController::class, 'listdata'])->name('pttugasakhir.listdata');
     Route::get('pttugasakhir/listdataserver', [PttugasakhirController::class, 'listdataserver'])->name('pttugasakhir.listdataserver');
+    Route::get('pttugasakhir/export', [PttugasakhirController::class, 'export'])->middleware('throttle:3,1')->name('pttugasakhir.export');
     Route::get('ptpjdesa', [PtpjdesaController::class, 'index'])->name('ptpjdesa');
     Route::get('ptpjdesa/listdata', [PtpjdesaController::class, 'listdata'])->name('ptpjdesa.listdata');
     Route::get('ptpjdesa/listdataserver', [PtpjdesaController::class, 'listdataserver'])->name('ptpjdesa.listdataserver');

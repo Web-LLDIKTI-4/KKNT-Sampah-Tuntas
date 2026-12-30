@@ -14,6 +14,7 @@
                             <th class="text-center">Bulan</th>
                             <th class="text-center">Deskripsi</th>
                             <th class="text-center">Nilai</th>
+                            <th class="text-center">Catatan Hasil Verifikasi</th>
                         </tr>
                     </x-slot:thead>
                 </x-datatable>
@@ -26,6 +27,10 @@
 
 <script type="text/javascript">
   $(function () {
+    // Form penilaian di modal: tutup setelah tersimpan (tabel dimuat ulang oleh crud.js)
+    $(document).on('ajax-form:saved', '#form-simpan', function () {
+        $('#modalku').modal('hide');
+    });
     var table = $('#dataTable').DataTable({
         searching: true,
         lengthChange: true,
@@ -53,6 +58,7 @@
                 }
             },
             {data: 'action', name: 'action', className: 'text-center', orderable: false, searchable: false},
+            {data: 'hasil_verifikasi', name: 'hasil_verifikasi', className: 'text-wrap text-break', defaultContent: '-'},
         ],
         layout: {
             top1: {

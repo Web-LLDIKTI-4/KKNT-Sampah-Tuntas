@@ -32,7 +32,7 @@ class LogBulananLengkapExport
             ->orderBy('lb.tahun')->orderBy('lb.bulan')->orderBy('m.nama')->orderBy('lb.id_logbulanan')
             // Joined PKs keep the order deterministic when legacy joins duplicate a row
             ->orderBy('m.id_mahasiswa')->orderBy('sp.id_sp')
-            ->select('lb.created_at', 'lb.email', 'lb.tahun', 'lb.bulan', 'lb.deskripsi', 'lb.nilai', 'm.nama', 'm.nim', 'm.phone', 'sp.nm_lemb');
+            ->select('lb.created_at', 'lb.email', 'lb.tahun', 'lb.bulan', 'lb.deskripsi', 'lb.nilai', 'lb.hasil_verifikasi', 'm.nama', 'm.nim', 'm.phone', 'sp.nm_lemb');
     }
 
     public function download(string $filename): StreamedResponse
@@ -57,6 +57,7 @@ class LogBulananLengkapExport
             XlsxStreamer::column('Bulan', fn ($row) => $row->tahun && $row->bulan ? Carbon::create((int) $row->tahun, (int) $row->bulan)->translatedFormat('F Y') : $row->bulan, 16),
             XlsxStreamer::column('Deskripsi', fn ($row) => HtmlSanitizer::plainText($row->deskripsi), 70),
             XlsxStreamer::column('Nilai', 'nilai', 8, 'number'),
+            XlsxStreamer::column('Catatan Hasil Verifikasi', 'hasil_verifikasi', 40),
         ]))->info(['Bulan' => $this->bulan ? Carbon::createFromFormat('!Y-m', $this->bulan)->translatedFormat('F Y') : 'Semua']);
     }
 
