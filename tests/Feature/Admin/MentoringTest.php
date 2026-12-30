@@ -51,15 +51,10 @@ class MentoringTest extends TestCase
         return 'admmentoring/listdataserver?'.http_build_query(array_replace_recursive($params, $extra));
     }
 
-    private function loginNonAdmin(string $role): void
-    {
-        $attributes = $role === 'pt' ? ['email' => Satuanpendidikan::factory()->create()->npsn] : [];
-        $this->loginAs($role, $attributes);
-    }
-
+    // PT punya akses lihat: lihat PtBimbinganMahasiswaTest
     public static function nonAdminRoles(): array
     {
-        return ['mahasiswa' => ['mahasiswa'], 'pt' => ['pt'], 'dpl' => ['dpl'], 'pemda' => ['pemda'], 'kepala' => ['kepala']];
+        return ['mahasiswa' => ['mahasiswa'], 'dpl' => ['dpl'], 'pemda' => ['pemda'], 'kepala' => ['kepala']];
     }
 
     #[DataProvider('nonAdminRoles')]
@@ -68,7 +63,7 @@ class MentoringTest extends TestCase
         $dpl = $this->dpl();
         $mhs = Mahasiswa::factory()->create(['kodept' => $dpl->kodept]);
         $relasi = $this->assignment(Mahasiswa::factory()->create(), 'dpl-lain@pps.test');
-        $this->loginNonAdmin($role);
+        $this->loginAs($role);
 
         foreach (['admmentoring', 'admmentoring/listdata', 'admmentoring/tambah', 'admmentoring/kandidat/'.$dpl->id_dpl] as $uri) {
             $this->get($uri)->assertForbidden();
@@ -116,8 +111,9 @@ class MentoringTest extends TestCase
         $this->loginAs('admin');
         $ptA = Satuanpendidikan::factory()->create(['nm_lemb' => 'Universitas Alfa']);
         $ptB = Satuanpendidikan::factory()->create(['nm_lemb' => 'Universitas Beta']);
-        $dplA = $this->dpl($ptA->npsn, ['nama' => 'Dosen Alfa']);
-        $dplB = $this->dpl($ptB->npsn, ['nama' => 'Dosen Beta']);
+        // Email tetap: email acak bisa memuat kata kunci 'Ani'
+        $dplA = $this->dpl($ptA->npsn, ['nama' => 'Dosen Alfa', 'email' => 'dosen-a@pps.test']);
+        $dplB = $this->dpl($ptB->npsn, ['nama' => 'Dosen Beta', 'email' => 'dosen-b@pps.test']);
         $mhsA = Mahasiswa::factory()->create(['kodept' => $ptA->npsn, 'nim' => '100000001', 'nama' => 'Ani']);
         $mhsB = Mahasiswa::factory()->create(['kodept' => $ptB->npsn, 'nim' => '200000002', 'nama' => 'Budi']);
         // Created by DPL (direct row) and by admin (insert route)

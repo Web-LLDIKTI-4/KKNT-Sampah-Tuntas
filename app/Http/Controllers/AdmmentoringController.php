@@ -7,8 +7,11 @@ use App\Http\Controllers\Concerns\RespondsWithJson;
 use App\Http\Requests\Admin\MentoringAssignRequest;
 use App\Models\Dpl;
 use App\Models\Dplmentoring;
+use App\Models\Logbulanan;
 use App\Models\Mahasiswa;
 use App\Models\Satuanpendidikan;
+use App\Models\Tugasakhir;
+use App\Models\User;
 use App\Services\MentoringAssignmentService;
 use App\Support\ActionButtons;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -18,7 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
-// Admin: penugasan mahasiswa ke DPL (route group memakai DplmentoringPolicy::manage)
+// Bimbingan mahasiswa: daftar untuk admin & PT (viewAny), penugasan khusus admin (manage)
 class AdmmentoringController extends Controller
 {
     use HandlesDataTablesOrder, RespondsWithJson;
@@ -28,11 +31,13 @@ class AdmmentoringController extends Controller
         return view('admmentoring.index');
     }
 
-    public function listdata()
+    public function listdata(Request $request)
     {
+        $user = $request->user();
+
         return view('admmentoring.listdata', [
-            'dpls' => $this->selectableDpls(),
-            'pts' => Satuanpendidikan::whereIn('npsn', Dpl::select('kodept'))->orderBy('nm_lemb')->get(['npsn', 'nm_lemb']),
+            'dpls' => $this->selectableDpls($user),
+            'pts' => Satuanpendidikan::whereIn('npsn', Dpl::visibleTo($user)->select('kodept'))->orderBy('nm_lemb')->get(['npsn', 'nm_lemb']),
         ]);
     }
 
@@ -41,11 +46,21 @@ class AdmmentoringController extends Controller
         abort_unless($request->ajax(), 404);
         $this->sanitizeDataTablesInput();
 
+        $user = $request->user();
+        $canManage = $user->can('manage', Dplmentoring::class);
+        // Kolom nilai khusus PT
+        $nilai = $user->role === 'pt' ? [
+            'avg_nilai_bulanan' => Logbulanan::avgNilai('dpl_mentoring.email_mahasiswa'),
+            'nilai_tugasakhir' => Tugasakhir::nilaiTerbaru('dpl_mentoring.email_mahasiswa'),
+        ] : [];
+        $kolomNilai = array_keys($nilai);
         $emailDpl = $this->filterValue($request->query('email_dpl'));
         $kodept = $this->filterValue($request->query('kodept'));
-        $whitelist = ['nim', 'nama', 'nm_lemb', 'prodi', 'nama_dpl', 'email_dpl', 'created_at'];
-        $query = Dplmentoring::query()
-            ->with(['mahasiswa.sp', 'dpl'])
+        $whitelist = ['nim', 'nama', 'nm_lemb', 'prodi', 'nama_dpl', 'email_dpl', 'created_at', ...$kolomNilai];
+        // Email mahasiswa tidak unik: eager load ikut dibatasi agar data PT lain tidak terbawa
+        $query = Dplmentoring::visibleTo($user)
+            ->with(['mahasiswa' => fn ($q) => $q->visibleTo($user)->with('sp'), 'dpl'])
+            ->when($nilai, fn ($q) => $q->addSelect($nilai))
             ->when($emailDpl !== null, fn ($q) => $q->where('email_dpl', $emailDpl))
             ->when($kodept !== null, fn ($q) => $q->whereIn('email_mahasiswa', Mahasiswa::select('email')->where('kodept', $kodept)))
             ->when(! $this->hasClientOrder($whitelist), fn ($q) => $q->latest('dpl_mentoring.created_at'));
@@ -59,14 +74,14 @@ class AdmmentoringController extends Controller
             ->addColumn('prodi', fn ($row) => $row->mahasiswa->prodi ?? 'tidak ada')
             ->addColumn('nama_dpl', fn ($row) => $row->dpl->nama ?? 'tidak terdata')
             ->editColumn('created_at', fn ($row) => $row->created_at?->format('d-m-Y H:i'))
-            ->addColumn('action', fn ($row) => ActionButtons::make(
+            ->addColumn('action', fn ($row) => $canManage ? ActionButtons::make(
                 urlDelete: route('admmentoring.destroy'),
                 idField: 'id_mentoring',
                 idValue: $row->id_mentoring,
                 confirm: 'Batalkan penugasan mahasiswa ini dari DPL?',
-            ))
+            ) : '')
             ->rawColumns(['action'])
-            ->only(['DT_RowIndex', 'id_mentoring', 'nim', 'nama', 'nm_lemb', 'prodi', 'nama_dpl', 'email_dpl', 'created_at', 'action'])
+            ->only(['DT_RowIndex', 'id_mentoring', 'nim', 'nama', 'nm_lemb', 'prodi', 'nama_dpl', 'email_dpl', 'created_at', ...$kolomNilai, 'action'])
             ->filterColumn('nm_lemb', fn ($q, $k) => $this->whereRelatedLike($q, 'mahasiswa.sp', 'nm_lemb', $k))
             ->orderColumn('nm_lemb', fn ($q, $order) => $q->orderBy($this->menteeValue(
                 Satuanpendidikan::select('nm_lemb')->whereColumn('npsn', 'mahasiswa.kodept')->orderBy('npsn')->limit(1)
@@ -76,6 +91,10 @@ class AdmmentoringController extends Controller
                 Dpl::select('dpl.nama')->whereColumn('dpl.email', 'dpl_mentoring.email_dpl')->orderBy('dpl.id_dpl')->limit(1),
                 $order
             ));
+        // Alias subquery: bisa diurutkan, tidak bisa dicari di WHERE
+        foreach ($kolomNilai as $alias) {
+            $dataTable->pushToBlacklist($alias)->orderColumn($alias, $alias.' $1');
+        }
         // Relation-derived columns: search via IN subquery, sort via correlated subquery
         foreach (['nim' => 'mahasiswa.nim', 'nama' => 'mahasiswa.nama', 'prodi' => 'mahasiswa.prodi'] as $alias => $column) {
             $dataTable
@@ -86,9 +105,9 @@ class AdmmentoringController extends Controller
         return $this->makeWithTieBreaker($dataTable, 'dpl_mentoring.id_mentoring');
     }
 
-    public function tambah()
+    public function tambah(Request $request)
     {
-        return view('admmentoring.tambah', ['dpls' => $this->selectableDpls()]);
+        return view('admmentoring.tambah', ['dpls' => $this->selectableDpls($request->user())]);
     }
 
     public function kandidat(string $id_dpl, MentoringAssignmentService $service)
@@ -130,9 +149,9 @@ class AdmmentoringController extends Controller
     }
 
     // DPL without email/PT cannot be assigned
-    private function selectableDpls(): Collection
+    private function selectableDpls(User $user): Collection
     {
-        return Dpl::with('sp')
+        return Dpl::visibleTo($user)->with('sp')
             ->whereNotNull('email')->where('email', '!=', '')
             ->whereNotNull('kodept')->where('kodept', '!=', '')
             ->orderBy('nama')

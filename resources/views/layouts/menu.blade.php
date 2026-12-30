@@ -402,6 +402,13 @@
                                         <i class="menu-icon tf-icons ri-circle-line me-2"></i> Data Mahasiswa
                                     </a>
                                 </li>
+                                @can('viewAny', App\Models\Dplmentoring::class)
+                                    <li class="nav-item">
+                                        <a class="nav-link mega-dropdown-link d-flex align-items-center" href="{{ route('admmentoring.index') }}">
+                                            <i class="menu-icon tf-icons ri-circle-line me-2"></i> Bimbingan Mahasiswa
+                                        </a>
+                                    </li>
+                                @endcan
                                 @if (Auth::user()->role === 'pt')
                                     <li class="nav-item">
                                         <a class="nav-link mega-dropdown-link d-flex align-items-center" href="{{ url('ptpjdesa') }}">

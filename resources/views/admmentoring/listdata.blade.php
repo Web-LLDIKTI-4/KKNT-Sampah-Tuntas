@@ -1,3 +1,5 @@
+@php($canManage = Auth::user()->can('manage', App\Models\Dplmentoring::class))
+@php($showNilai = Auth::user()->role === 'pt')
 <div class="row mb-3">
     <div class="col-12 col-md-6 col-lg-4">
         <label for="filterDpl" class="form-label small mb-1">DPL</label>
@@ -9,6 +11,7 @@
             @endforeach
         </select>
     </div>
+    @if ($canManage)
     <div class="col-12 col-md-6 col-lg-4">
         <label for="filterPt" class="form-label small mb-1">Perguruan Tinggi</label>
         <select id="filterPt" class="form-select form-select-sm"
@@ -19,6 +22,7 @@
             @endforeach
         </select>
     </div>
+    @endif
 </div>
 
 <div class="row">
@@ -35,7 +39,13 @@
                     <th>Nama DPL</th>
                     <th>Email DPL</th>
                     <th>Ditugaskan</th>
+                    @if ($showNilai)
+                    <th>Rata-rata Nilai Log Bulanan</th>
+                    <th>Nilai Laporan Akhir</th>
+                    @endif
+                    @if ($canManage)
                     <th>Aksi</th>
+                    @endif
                 </tr>
             </x-slot:thead>
         </x-datatable>
@@ -67,7 +77,13 @@
                 {data: 'nama_dpl', name: 'nama_dpl'},
                 {data: 'email_dpl', name: 'email_dpl'},
                 {data: 'created_at', name: 'created_at', className: 'text-center text-nowrap'},
+                @if ($showNilai)
+                {data: 'avg_nilai_bulanan', name: 'avg_nilai_bulanan', className: 'text-center', searchable: false, defaultContent: 'Belum dinilai'},
+                {data: 'nilai_tugasakhir', name: 'nilai_tugasakhir', className: 'text-center', searchable: false, defaultContent: 'Belum dinilai'},
+                @endif
+                @if ($canManage)
                 {data: 'action', name: 'action', className: 'text-center', orderable: false, searchable: false},
+                @endif
             ],
             order: [[8, 'desc']],
         });

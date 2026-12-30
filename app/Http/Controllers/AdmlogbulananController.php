@@ -6,6 +6,7 @@ use App\Http\Requests\Dpl\PenilaianLogbulananRequest;
 use App\Models\Dplmentoring;
 use App\Models\Logbulanan;
 use App\Models\Mahasiswa;
+use App\Models\User;
 use App\Support\ActionButtons;
 use App\Support\HtmlSanitizer;
 use App\Support\XlsxStreamer;
@@ -29,6 +30,12 @@ class AdmlogbulananController extends StudentLogReportController
     protected function logRelation(): string
     {
         return 'logbulanan';
+    }
+
+    // Kolom nilai khusus PT
+    protected function extraGroupColumns(User $user): array
+    {
+        return ['avg_nilai_bulanan' => $user->role === 'pt' ? Logbulanan::avgNilai('mahasiswa.email') : null];
     }
 
     protected function detailTable(string $email): DataTableAbstract

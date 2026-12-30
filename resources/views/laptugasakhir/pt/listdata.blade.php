@@ -7,6 +7,7 @@
                     <th>NIM</th>
                     <th>Nama</th>
                     <th>Laporan</th>
+                    <th>Nilai</th>
                 </tr>
             </x-slot:thead>
 </x-datatable>
@@ -33,6 +34,7 @@
             {data: 'nim', name: 'nim', className: 'text-center'},
             {data: 'nama', name: 'nama'},
             {data: 'tugas_akhir', name: 'tugas_akhir', className: 'text-wrap text-break'},
+            {data: 'nilai_tugasakhir', name: 'nilai_tugasakhir', className: 'text-center', searchable: false, defaultContent: 'Belum dinilai'},
         ],
         layout: {
             top1: {

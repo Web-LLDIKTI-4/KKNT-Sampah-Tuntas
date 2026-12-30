@@ -301,11 +301,14 @@ Route::middleware(['auth', 'can:viewAny,'.\App\Models\Faq::class])->group(functi
     Route::put('faq/destroy', [FaqController::class, 'destroy'])->middleware('throttle:sensitive')->name('faq.destroy');
 });
 
-// Admin mentoring: policy (403 untuk non-admin), sengaja di luar group role:admin yang me-redirect
-Route::middleware(['auth', 'can:manage,'.\App\Models\Dplmentoring::class])->group(function () {
+// Bimbingan mahasiswa: admin & pt melihat (Dplmentoring::visibleTo), hanya admin mengelola; policy membalas 403
+Route::middleware(['auth', 'can:viewAny,'.\App\Models\Dplmentoring::class])->group(function () {
     Route::get('admmentoring', [AdmmentoringController::class, 'index'])->name('admmentoring.index');
     Route::get('admmentoring/listdata', [AdmmentoringController::class, 'listdata'])->name('admmentoring.listdata');
     Route::get('admmentoring/listdataserver', [AdmmentoringController::class, 'listdataserver'])->name('admmentoring.listdataserver');
+});
+
+Route::middleware(['auth', 'can:manage,'.\App\Models\Dplmentoring::class])->group(function () {
     Route::get('admmentoring/tambah', [AdmmentoringController::class, 'tambah'])->name('admmentoring.tambah');
     Route::get('admmentoring/kandidat/{id_dpl}', [AdmmentoringController::class, 'kandidat'])->whereUuid('id_dpl')->name('admmentoring.kandidat');
     Route::put('admmentoring/insert', [AdmmentoringController::class, 'insert'])->name('admmentoring.insert');

@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 use App\Models\Concerns\OwnedByEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,14 @@ class Tugasakhir extends Model
     protected $guarded = ['id_tugasakhir'];
     protected $primaryKey = 'id_tugasakhir'; // Tentukan primary key sesuai dengan struktur tabel
     protected $with = ['mahasiswa','dplmentoring'];
+
+    // Subquery nilai DPL pada laporan akhir terbaru per email
+    public static function nilaiTerbaru(string $emailColumn): Builder
+    {
+        return static::select('nilai_dpl')
+            ->whereColumn('tugasakhir.email', $emailColumn)
+            ->latest('tugasakhir.created_at')->orderByDesc('tugasakhir.id_tugasakhir')->limit(1);
+    }
 
     public function user()
     {

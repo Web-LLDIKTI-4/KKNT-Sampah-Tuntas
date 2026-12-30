@@ -1,6 +1,8 @@
 <?php
 namespace App\Models;
+use App\Http\Requests\Dpl\PenilaianLogbulananRequest;
 use App\Models\Concerns\OwnedByEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +16,14 @@ class Logbulanan extends Model
     protected $guarded = [];
     
     protected $with = ['mahasiswa','dplmentoring'];
+
+    // Subquery rata-rata nilai per email; hanya nilai valid, null bila belum dinilai
+    public static function avgNilai(string $emailColumn): Builder
+    {
+        return static::selectRaw('round(avg(nilai), 2)')
+            ->whereColumn('logkegiatan_bulanan.email', $emailColumn)
+            ->whereIn('nilai', PenilaianLogbulananRequest::PILIHAN_NILAI);
+    }
 
     public function mahasiswa()
     {

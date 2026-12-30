@@ -60,14 +60,13 @@ class MentoringAcceptanceTest extends TestCase
 
     public static function nonAdminRoles(): array
     {
-        return ['mahasiswa' => ['mahasiswa'], 'pt' => ['pt'], 'dpl' => ['dpl'], 'pemda' => ['pemda'], 'kepala' => ['kepala']];
+        return ['mahasiswa' => ['mahasiswa'], 'dpl' => ['dpl'], 'pemda' => ['pemda'], 'kepala' => ['kepala']];
     }
 
     #[DataProvider('nonAdminRoles')]
     public function test_menu_bimbingan_mahasiswa_hidden_for_other_roles(string $role): void
     {
-        $attrs = $role === 'pt' ? ['email' => Satuanpendidikan::factory()->create()->npsn] : [];
-        $html = $this->renderMenu(User::factory()->role($role)->create($attrs));
+        $html = $this->renderMenu(User::factory()->role($role)->create());
 
         $this->assertStringNotContainsString('Bimbingan Mahasiswa', $html);
         $this->assertStringNotContainsString(route('admmentoring.index'), $html);

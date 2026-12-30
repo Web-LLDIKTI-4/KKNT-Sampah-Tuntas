@@ -26,6 +26,16 @@ class Dplmentoring extends Model
         return $this->hasOne(Tugasakhir::class,'email','email_mahasiswa');
     }
 
+    // Bimbingan yang boleh dilihat: admin semua, PT sesuai mahasiswanya
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return match ($user->role) {
+            'admin' => $query,
+            'pt' => $query->whereIn('email_mahasiswa', Mahasiswa::visibleTo($user)->whereNotNull('email')->select('email')),
+            default => $query->whereRaw('1 = 0'),
+        };
+    }
+
     public function scopeOfDpl(Builder $query, User $dpl): Builder
     {
         return $query->where('email_dpl', $dpl->email);

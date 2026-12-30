@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\HandlesDataTablesOrder;
 use App\Http\Controllers\Concerns\RespondsWithJson;
 use App\Http\Requests\Dpl\MentoringInsertRequest;
-use App\Http\Requests\Dpl\PenilaianLogbulananRequest;
 use App\Models\Dplmentoring;
 use App\Models\Freeform;
 use App\Models\Logbulanan;
@@ -78,9 +77,7 @@ class DplmentoringController extends Controller
         $this->sanitizeDataTablesInput();
         $rows = $this->dataTablesExportQuery($this->table($request), 'dpl_mentoring.id_mentoring')
             // Same source as rekapnilai (all log bulanan of the mentee); only valid grades counted
-            ->addSelect(['avg_nilai_bulanan' => Logbulanan::selectRaw('avg(nilai)')
-                ->whereColumn('logkegiatan_bulanan.email', 'dpl_mentoring.email_mahasiswa')
-                ->whereIn('nilai', PenilaianLogbulananRequest::PILIHAN_NILAI)])
+            ->addSelect(['avg_nilai_bulanan' => Logbulanan::avgNilai('dpl_mentoring.email_mahasiswa')])
             ->lazy(self::EXPORT_CHUNK);
         $status = ['belum' => 'Belum set', 'sudah' => 'Sudah set'][$request->query('lokasi_status')] ?? null;
 
@@ -91,7 +88,7 @@ class DplmentoringController extends Controller
             XlsxStreamer::column('Prodi', 'mahasiswa.prodi', 25),
             XlsxStreamer::column('Kecamatan', 'mahasiswa.nama_kecamatan', 20),
             XlsxStreamer::column('Kelurahan/Desa', 'mahasiswa.nama_desa', 20),
-            XlsxStreamer::column('Rata-rata Nilai Log Bulanan', fn ($row) => $row->avg_nilai_bulanan === null ? null : round((float) $row->avg_nilai_bulanan, 2), 15),
+            XlsxStreamer::column('Rata-rata Nilai Log Bulanan', 'avg_nilai_bulanan', 15),
             // External link submitted by the student (no stored file); same value as the table link
             XlsxStreamer::column('Tugas Akhir', fn ($row) => HtmlSanitizer::safeUrl($row->tugasakhir?->tautan), 45),
         ]))

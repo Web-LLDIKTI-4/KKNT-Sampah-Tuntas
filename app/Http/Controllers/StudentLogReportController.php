@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\HandlesDataTablesOrder;
 use App\Http\Controllers\Concerns\RespondsWithJson;
 use App\Models\Mahasiswa;
 use App\Models\Satuanpendidikan;
+use App\Models\User;
 use App\Support\ActionButtons;
 use Illuminate\Http\Request;
 use Yajra\DataTables\DataTableAbstract;
@@ -41,6 +42,12 @@ abstract class StudentLogReportController extends Controller
         return true;
     }
 
+    // Kolom subquery tambahan di tabel per mahasiswa: [alias => subquery], null bila bukan untuk role ini
+    protected function extraGroupColumns(User $user): array
+    {
+        return [];
+    }
+
     protected function groupedStudentName(Mahasiswa $student): string
     {
         return $student->nama ?? 'Nama tidak tersedia';
@@ -61,9 +68,11 @@ abstract class StudentLogReportController extends Controller
         abort_unless($request->ajax(), 404);
         $this->sanitizeDataTablesInput();
 
+        $extra = $this->extraGroupColumns($request->user());
         $query = Mahasiswa::visibleTo($request->user())
             ->with('sp:npsn,nm_lemb')
             ->withCount([$this->logRelation().' as count_log' => fn ($query) => $this->constrainCountedLogs($query)])
+            ->when(array_filter($extra), fn ($q, $columns) => $q->addSelect($columns))
             ->unless($this->userSorts(), fn ($q) => $q->orderByDesc('created_at'));
 
         $table = DataTables::eloquent($query)
@@ -86,6 +95,14 @@ abstract class StudentLogReportController extends Controller
                 Satuanpendidikan::select('nm_lemb')->whereColumn('npsn', 'mahasiswa.kodept')->orderBy('id_sp')->limit(1),
                 $order
             ));
+
+        // Alias subquery: bisa diurutkan, tidak bisa dicari di WHERE
+        foreach ($extra as $alias => $subquery) {
+            $table->pushToBlacklist($alias);
+            if ($subquery) {
+                $table->orderColumn($alias, $alias.' $1');
+            }
+        }
 
         if ($this->showGroupActionColumn()) {
             $table->addColumn('action', fn ($row) => ActionButtons::make(
