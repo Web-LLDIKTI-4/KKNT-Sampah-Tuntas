@@ -189,4 +189,48 @@ class PtBimbinganMahasiswaTest extends TestCase
 
         $this->assertDatabaseCount('dpl_mentoring', 2);
     }
+
+    public function test_tombol_aksi_data_dpl_hanya_untuk_pt(): void
+    {
+        $url = 'ptdpl/listdataserver?draw=1&start=0&length=10';
+        $this->get('ptdpl/listdata')->assertOk()->assertSee('Aksi');
+        $rows = $this->getJson($url, self::AJAX)->assertOk()->json('data');
+        $this->assertCount(1, $rows);
+        $this->assertStringContainsString('data-src="'.route('admmentoring.mahasiswa', $this->own->id_dpl).'"', $rows[0]['action']);
+
+        foreach (['kepala', 'pemda'] as $role) {
+            $this->loginAs($role);
+            $this->get('ptdpl/listdata')->assertOk()->assertDontSee('Aksi');
+            $this->assertArrayNotHasKey('action', $this->getJson($url, self::AJAX)->assertOk()->json('data.0'));
+            $this->get(route('admmentoring.mahasiswa', $this->own->id_dpl))->assertForbidden();
+        }
+    }
+
+    public function test_daftar_mahasiswa_per_dpl(): void
+    {
+        $url = route('admmentoring.mahasiswa', $this->own->id_dpl);
+        $this->nilai($this->ownMhs, [1 => '80', 2 => '90', 3 => '90'], [75]);
+        // DPL lain di PT yang sama, dan mahasiswa PT lain pada DPL ini, tidak ikut tampil
+        $dplLain = Dpl::factory()->create(['kodept' => $this->own->kodept]);
+        $this->assign(Mahasiswa::factory()->create(['nama' => 'Mhs Gama', 'kodept' => $this->own->kodept]), $dplLain);
+        $this->assign(Mahasiswa::factory()->create(['nama' => 'Mhs Delta', 'kodept' => $this->foreign->kodept]), $this->own);
+
+        $this->get($url)->assertOk()
+            ->assertSee(['Andi Dosen', '1 mahasiswa', $this->ownMhs->nim, 'Mhs Alfa', '86.67', '75'])
+            ->assertDontSee('Mhs Beta')->assertDontSee('Mhs Gama')->assertDontSee('Mhs Delta');
+
+        $kosong = Dpl::factory()->create(['kodept' => $this->own->kodept]);
+        $this->get(route('admmentoring.mahasiswa', $kosong->id_dpl))->assertOk()->assertSee('belum memiliki mahasiswa bimbingan');
+    }
+
+    public function test_daftar_mahasiswa_dpl_pt_lain_tidak_bisa_dibuka(): void
+    {
+        $this->get(route('admmentoring.mahasiswa', $this->foreign->id_dpl))->assertNotFound();
+        $this->get('admmentoring/mahasiswa/bukan-uuid')->assertNotFound();
+
+        foreach (['dpl', 'mahasiswa'] as $role) {
+            $this->loginAs($role);
+            $this->get(route('admmentoring.mahasiswa', $this->own->id_dpl))->assertForbidden();
+        }
+    }
 }

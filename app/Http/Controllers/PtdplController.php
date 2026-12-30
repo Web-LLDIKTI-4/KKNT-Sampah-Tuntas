@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesDataTablesOrder;
 use App\Models\Dpl;
+use App\Support\ActionButtons;
 use Illuminate\Http\Request;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -34,7 +35,7 @@ class PtdplController extends Controller
             ->select('dpl.id_dpl', 'dpl.nidn', 'dpl.nama', 'dpl.email', 'dpl.phone', 'sp.nm_lemb', 'lp.nama_lokasi')
             ->when(! $this->hasClientOrder($whitelist), fn ($q) => $q->orderBy('dpl.nama')->orderBy('dpl.id_dpl'));
 
-        return DataTables::eloquent($query)
+        $dataTable = DataTables::eloquent($query)
             ->addIndexColumn()
             ->whitelist($whitelist)
             ->addColumn('nm_lemb', fn ($row) => $row->nm_lemb ?? 'Belum Terdata')
@@ -42,7 +43,19 @@ class PtdplController extends Controller
             ->filterColumn('nm_lemb', fn ($q, $k) => $q->where('sp.nm_lemb', 'like', $this->likeContains($k)))
             ->orderColumn('nm_lemb', 'sp.nm_lemb $1')
             ->filterColumn('location_program', fn ($q, $k) => $q->where('lp.nama_lokasi', 'like', $this->likeContains($k)))
-            ->orderColumn('location_program', 'lp.nama_lokasi $1')
-            ->make(true);
+            ->orderColumn('location_program', 'lp.nama_lokasi $1');
+
+        // Halaman ini juga dibuka kepala & pemda; aksi khusus PT
+        if ($request->user()->role === 'pt') {
+            $dataTable
+                ->addColumn('action', fn ($row) => ActionButtons::modal(
+                    route('admmentoring.mahasiswa', $row->id_dpl),
+                    'Lihat Mahasiswa',
+                    'Mahasiswa Bimbingan DPL',
+                ))
+                ->rawColumns(['action']);
+        }
+
+        return $dataTable->make(true);
     }
 }

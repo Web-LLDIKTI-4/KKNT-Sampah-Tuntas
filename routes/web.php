@@ -306,6 +306,7 @@ Route::middleware(['auth', 'can:viewAny,'.\App\Models\Dplmentoring::class])->gro
     Route::get('admmentoring', [AdmmentoringController::class, 'index'])->name('admmentoring.index');
     Route::get('admmentoring/listdata', [AdmmentoringController::class, 'listdata'])->name('admmentoring.listdata');
     Route::get('admmentoring/listdataserver', [AdmmentoringController::class, 'listdataserver'])->name('admmentoring.listdataserver');
+    Route::get('admmentoring/mahasiswa/{id_dpl}', [AdmmentoringController::class, 'mahasiswa'])->whereUuid('id_dpl')->name('admmentoring.mahasiswa');
 });
 
 Route::middleware(['auth', 'can:manage,'.\App\Models\Dplmentoring::class])->group(function () {

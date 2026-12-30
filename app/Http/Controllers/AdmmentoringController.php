@@ -105,6 +105,26 @@ class AdmmentoringController extends Controller
         return $this->makeWithTieBreaker($dataTable, 'dpl_mentoring.id_mentoring');
     }
 
+    // Isi modal: mahasiswa bimbingan satu DPL (tombol aksi Data DPL role PT)
+    public function mahasiswa(Request $request, string $id_dpl)
+    {
+        $user = $request->user();
+        $dpl = Dpl::visibleTo($user)->findOrFail($id_dpl);
+
+        return view('admmentoring.mahasiswa', [
+            'dpl' => $dpl,
+            'data' => Dplmentoring::visibleTo($user)
+                ->where('email_dpl', (string) $dpl->email)
+                ->with(['mahasiswa' => fn ($q) => $q->visibleTo($user)->with('locationProgram')])
+                ->addSelect([
+                    'avg_nilai_bulanan' => Logbulanan::avgNilai('dpl_mentoring.email_mahasiswa'),
+                    'nilai_tugasakhir' => Tugasakhir::nilaiTerbaru('dpl_mentoring.email_mahasiswa'),
+                ])
+                ->get()
+                ->sortBy('mahasiswa.nama', SORT_NATURAL | SORT_FLAG_CASE),
+        ]);
+    }
+
     public function tambah(Request $request)
     {
         return view('admmentoring.tambah', ['dpls' => $this->selectableDpls($request->user())]);
