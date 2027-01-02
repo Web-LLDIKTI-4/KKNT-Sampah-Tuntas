@@ -53,9 +53,13 @@
     <div><span id="memilah_error" class="text-danger"></span></div>
 </fieldset>
 <h6 class="mb-4">Timbulan Sampah (kg)</h6>
+<div class="alert alert-warning text-body mb-6" role="note">
+    <strong>Isi dalam kilogram (kg), bukan gram.</strong>
+    Contoh: 750 gram ditulis <strong>0,75</strong> dan 439 gram ditulis <strong>0,439</strong>.
+</div>
 <div class="mb-6">
     <div class="form-group form-floating form-floating-outline">
-        <input type="number" name="organik_kg" id="sampah-organik" class="form-control form-control-sm" required min="0" max="{{ \App\Services\LogHarianService::MAX_BERAT_KG }}" step="{{ 1 / 10 ** \App\Services\LogHarianService::DESIMAL_BERAT }}" inputmode="decimal" value="{{ $nilai('organik_kg') }}">
+        <x-input-desimal name="organik_kg" id="sampah-organik" :desimal="\App\Services\LogHarianService::DESIMAL_BERAT" required maxlength="8" value="{{ $nilai('organik_kg') }}" />
         <label for="sampah-organik">Organik Terkelola (kg) {!! $wajib !!}</label>
     </div>
     <span id="organik_kg_error" class="text-danger"></span>
@@ -63,7 +67,7 @@
 </div>
 <div class="mb-6">
     <div class="form-group form-floating form-floating-outline">
-        <input type="number" name="anorganik_kg" id="sampah-anorganik" class="form-control form-control-sm" required min="0" max="{{ \App\Services\LogHarianService::MAX_BERAT_KG }}" step="{{ 1 / 10 ** \App\Services\LogHarianService::DESIMAL_BERAT }}" inputmode="decimal" value="{{ $nilai('anorganik_kg') }}">
+        <x-input-desimal name="anorganik_kg" id="sampah-anorganik" :desimal="\App\Services\LogHarianService::DESIMAL_BERAT" required maxlength="8" value="{{ $nilai('anorganik_kg') }}" />
         <label for="sampah-anorganik">Anorganik Terkelola (kg) {!! $wajib !!}</label>
     </div>
     <span id="anorganik_kg_error" class="text-danger"></span>
@@ -71,7 +75,7 @@
 </div>
 <div class="mb-6">
     <div class="form-group form-floating form-floating-outline">
-        <input type="number" name="residu_kg" id="sampah-residu" class="form-control form-control-sm" required min="0" max="{{ \App\Services\LogHarianService::MAX_BERAT_KG }}" step="{{ 1 / 10 ** \App\Services\LogHarianService::DESIMAL_BERAT }}" inputmode="decimal" value="{{ $nilai('residu_kg') }}">
+        <x-input-desimal name="residu_kg" id="sampah-residu" :desimal="\App\Services\LogHarianService::DESIMAL_BERAT" required maxlength="8" value="{{ $nilai('residu_kg') }}" />
         <label for="sampah-residu">Residu (kg) {!! $wajib !!}</label>
     </div>
     <span id="residu_kg_error" class="text-danger"></span>

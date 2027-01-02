@@ -10,6 +10,8 @@ use Illuminate\Support\Arr;
  */
 class LogHarianRequest extends LogkegiatanRequest
 {
+    protected array $decimalFields = ['volume', ...PendataanPemilahanSampahRequest::FIELDS_BERAT];
+
     public function rules(): array
     {
         // Field di luar mode terpilih dibuang dari validated(); tanggal dipakai kedua mode,

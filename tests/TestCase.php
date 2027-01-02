@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -39,6 +40,21 @@ abstract class TestCase extends BaseTestCase
         }
 
         return parent::be($user, $guard);
+    }
+
+    // type=number membuang koma di browser berbahasa Inggris; field desimal wajib type=text dan nilainya lolos pattern
+    protected function assertInputDesimal(TestResponse $response, string $name, string $value = ''): void
+    {
+        $response->assertOk();
+        $this->assertSame(1, preg_match('/<input[^>]*name="'.$name.'"[^>]*>/', $response->getContent(), $tag), $name);
+        $this->assertStringContainsString('type="text"', $tag[0]);
+        $this->assertSame(1, preg_match('/pattern="([^"]+)"/', $tag[0], $pattern));
+        foreach (array_filter(['0,5', '0.5', '12', $value]) as $angka) {
+            $this->assertMatchesRegularExpression('/^(?:'.$pattern[1].')$/', $angka);
+        }
+        if ($value !== '') {
+            $this->assertMatchesRegularExpression('/value="'.preg_quote($value, '/').'0*"/', $tag[0]);
+        }
     }
 
     protected function loginAs(string $role, array $attributes = []): User

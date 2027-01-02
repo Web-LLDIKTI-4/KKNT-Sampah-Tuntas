@@ -20,6 +20,9 @@ abstract class AjaxFormRequest extends FormRequest
     // Field kolom DATE; dinormalisasi ke Y-m-d agar rule unique tidak bisa dibypass "Y-m-d H:i:s"
     protected array $dateFields = [];
 
+    // Field angka desimal; koma (format Indonesia) dinormalisasi ke titik
+    protected array $decimalFields = [];
+
     public function authorize(): bool
     {
         return true;
@@ -37,6 +40,11 @@ abstract class AjaxFormRequest extends FormRequest
             $value = $this->input($field);
             if (is_string($value) && strtotime($value) !== false) {
                 $clean[$field] = Carbon::parse($value)->toDateString();
+            }
+        }
+        foreach ($this->decimalFields as $field) {
+            if (is_string($this->input($field))) {
+                $clean[$field] = str_replace(',', '.', trim($this->input($field)));
             }
         }
         $this->merge($clean);

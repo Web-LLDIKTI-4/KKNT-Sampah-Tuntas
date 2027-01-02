@@ -7,6 +7,8 @@ use Illuminate\Validation\Rule;
 
 class LokasiProgramRequest extends AjaxFormRequest
 {
+    protected array $decimalFields = ['koefisien_timbulan_sampah'];
+
     public function rules(): array
     {
         return [

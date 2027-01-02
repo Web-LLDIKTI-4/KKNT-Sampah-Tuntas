@@ -6,7 +6,7 @@
         <label>Nama Lokasi</label>
     </div>
     <div class="form-group form-floating form-floating-outline mb-6">
-        <input type="number" name="koefisien_timbulan_sampah" class="form-control form-control-sm" step="0.0001" min="0" max="9999.9999">
+        <x-input-desimal name="koefisien_timbulan_sampah" :desimal="4" />
         <label>Koefisien Timbulan Sampah <small class="text-muted">(opsional)</small></label>
         <span id="koefisien_timbulan_sampah_error" class="text-danger"></span>
     </div>

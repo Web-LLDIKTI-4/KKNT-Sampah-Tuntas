@@ -31,7 +31,7 @@
 </div>
 <div class="row">
     <div class="form-group form-floating form-floating-outline mb-6 col-12 col-sm">
-        <input type="number" name="volume" class="form-control form-control-sm" required min="0" max="1000000" step="any" value="{{ $nilai('volume') }}">
+        <x-input-desimal name="volume" required value="{{ $nilai('volume') }}" />
         <label>Volume/Kuantitas Output <span class="text-danger">*</span></label>
         <span id="volume_error" class="text-danger"></span>
     </div>

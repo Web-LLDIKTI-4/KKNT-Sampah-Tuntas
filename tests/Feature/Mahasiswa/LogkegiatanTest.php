@@ -229,6 +229,30 @@ class LogkegiatanTest extends TestCase
         $this->assertDatabaseHas('pendataan_pemilahan_sampah', ['email' => $user->email, 'rt' => '001', 'rw' => '012']);
     }
 
+    public function test_daily_log_waste_weight_accepts_comma(): void
+    {
+        $user = $this->loginAs('mahasiswa');
+
+        $this->put('logkegiatan/insert', $this->payload(['mode' => 'pendataan', 'organik_kg' => '2,34', 'anorganik_kg' => '0,750', 'residu_kg' => '0,439']))
+            ->assertJson(['success' => true]);
+        $this->assertDatabaseHas('pendataan_pemilahan_sampah', ['email' => $user->email, 'organik_kg' => 2.34, 'anorganik_kg' => 0.75, 'residu_kg' => 0.439]);
+    }
+
+    public function test_volume_accepts_comma_on_insert_and_update(): void
+    {
+        $user = $this->loginAs('mahasiswa');
+
+        $this->put('logkegiatan/insert', $this->payload(['volume' => '2,5']))->assertJson(['success' => true]);
+        $log = Logkegiatan::where('email', $user->email)->sole();
+        $this->assertSame('2.5', (string) $log->volume);
+
+        $this->put('logkegiatan/update', $this->payload(['id_log' => $log->id_log, 'volume' => '0,75']))->assertJson(['success' => true]);
+        $this->assertSame('0.75', (string) $log->fresh()->volume);
+        $this->put('logkegiatan/update', $this->payload(['id_log' => $log->id_log, 'volume' => '1.000,5']))->assertJsonValidationErrors(['volume'], 'errors');
+
+        $this->assertInputDesimal($this->get('logkegiatan/edit/'.$log->id_log), 'volume', '0.75');
+    }
+
     public function test_multiple_daily_logs_on_same_date_are_all_saved(): void
     {
         $user = $this->loginAs('mahasiswa');

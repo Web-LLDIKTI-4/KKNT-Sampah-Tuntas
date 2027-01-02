@@ -405,6 +405,23 @@ class PendataanPemilahanSampahTest extends TestCase
         $this->assertSame(0.323, $data->fresh()->residu_kg);
     }
 
+    // Koma Indonesia harus tersimpan sebagai desimal, bukan hilang (0,439 ≠ 439)
+    public function test_weight_accepts_comma_as_decimal_separator(): void
+    {
+        $user = $this->loginAs('mahasiswa');
+        $data = PendataanPemilahanSampah::factory()->create(['email' => $user->email, 'tanggal' => today()->toDateString()]);
+        $payload = fn (array $berat) => $this->payload(['id_pendataan' => $data->id_pendataan] + $berat);
+
+        $this->put('pendataanpemilahan/update', $payload(['organik_kg' => '2,34', 'anorganik_kg' => '0,750', 'residu_kg' => '0,439']))
+            ->assertJson(['success' => true]);
+        $fresh = $data->fresh();
+        $this->assertSame([2.34, 0.75, 0.439], [$fresh->organik_kg, $fresh->anorganik_kg, $fresh->residu_kg]);
+
+        $this->put('pendataanpemilahan/update', $payload(['organik_kg' => '1.000,5']))->assertJsonValidationErrors(['organik_kg'], 'errors');
+
+        $this->assertInputDesimal($this->get('pendataanpemilahan/edit/'.$data->id_pendataan), 'residu_kg', '0.439');
+    }
+
     public function test_update_is_not_throttled(): void
     {
         $user = $this->loginAs('mahasiswa');

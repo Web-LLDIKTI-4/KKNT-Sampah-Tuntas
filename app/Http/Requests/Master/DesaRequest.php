@@ -7,6 +7,8 @@ use Illuminate\Validation\Rule;
 
 class DesaRequest extends AjaxFormRequest
 {
+    protected array $decimalFields = ['baseline'];
+
     public function rules(): array
     {
         return [

@@ -18,6 +18,8 @@ class LogkegiatanRequest extends AjaxFormRequest
 
     protected array $dateFields = ['tanggal'];
 
+    protected array $decimalFields = ['volume'];
+
     public function rules(): array
     {
         return [

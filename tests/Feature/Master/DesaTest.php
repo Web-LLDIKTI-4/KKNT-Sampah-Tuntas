@@ -64,6 +64,23 @@ class DesaTest extends TestCase
             ->assertOk()->assertJsonFragment(['kecamatan' => $desa->kecamatan->kecamatan]);
     }
 
+    public function test_baseline_accepts_comma(): void
+    {
+        $this->loginAs('admin');
+        $base = ['id_kecamatan' => Kecamatan::factory()->create()->id_kecamatan, 'desa' => 'Koma', 'satuan_baseline' => '%'];
+
+        $this->put('desa/insert', $base + ['baseline' => '12,5'])->assertJson(['success' => true]);
+        $desa = Desa::where('desa', 'Koma')->sole();
+        $this->assertEquals(12.5, $desa->baseline);
+
+        $this->put('desa/update', $base + ['id_desa' => $desa->id_desa, 'baseline' => '0,75'])->assertJson(['success' => true]);
+        $this->assertEquals(0.75, $desa->fresh()->baseline);
+        $this->put('desa/update', $base + ['id_desa' => $desa->id_desa, 'baseline' => '100,01'])->assertJsonValidationErrors(['baseline'], 'errors');
+
+        $this->assertInputDesimal($this->get('desa/edit/'.$desa->id_desa), 'baseline', '0.75');
+        $this->assertInputDesimal($this->get('desa/tambah'), 'baseline');
+    }
+
     public function test_baseline_is_optional_and_saved_on_insert_and_update(): void
     {
         $this->loginAs('admin');
@@ -97,7 +114,7 @@ class DesaTest extends TestCase
             '100.01' => 'Baseline tidak boleh lebih dari 100.',
             '12.345' => 'Baseline maksimal 2 angka desimal.',
             'abc' => 'Baseline harus berupa angka.',
-            '12,5' => 'Baseline harus berupa angka.',
+            '1.000,5' => 'Baseline harus berupa angka.',
         ];
 
         foreach ($cases as $input => $message) {

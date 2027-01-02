@@ -20,7 +20,7 @@
         <div class="row g-2">
             <div class="col-8">
                 <div class="form-floating form-floating-outline">
-                    <input type="number" name="baseline" id="baseline-tambah" class="form-control form-control-sm" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+                    <x-input-desimal name="baseline" id="baseline-tambah" :desimal="2" placeholder="0,00" />
                     <label for="baseline-tambah">Baseline</label>
                 </div>
             </div>

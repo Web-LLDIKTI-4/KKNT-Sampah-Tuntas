@@ -17,7 +17,11 @@ class PendataanPemilahanSampahRequest extends AjaxFormRequest
         'memilah', 'organik_kg', 'anorganik_kg', 'residu_kg',
     ];
 
+    public const FIELDS_BERAT = ['organik_kg', 'anorganik_kg', 'residu_kg'];
+
     protected array $dateFields = ['tanggal'];
+
+    protected array $decimalFields = self::FIELDS_BERAT;
 
     public function rules(): array
     {

@@ -78,6 +78,37 @@ class PendataanPemilahanExportSemuaTest extends TestCase
         $this->assertSame('Ya', (string) $rows[0][13]);
     }
 
+    // Angka di tabel sistem = angka di file export (semua role), termasuk setelah data dikoreksi
+    public function test_berat_export_sama_dengan_tabel_sistem(): void
+    {
+        $log = PendataanPemilahanSampah::factory()->create(['email' => 'mhsA1@uji.test', 'tanggal' => '2026-11-26',
+            'organik_kg' => 2.34, 'anorganik_kg' => 750, 'residu_kg' => 439]);
+        $mhs = $this->user('mahasiswa', 'mhsA1@uji.test');
+        $pt = $this->user('pt', $this->d['ptA']->npsn);
+        $dpl = $this->user('dpl', 'dplA@uji.test');
+
+        $this->assertSame([2.34, 750.0, 439.0], $this->beratExport($pt, self::URL.'?bulan=2026-11'));
+
+        $log->update(['anorganik_kg' => 0.75, 'residu_kg' => 0.439]);
+        $sistem = collect($this->actingAs($mhs)->getJson('pendataanpemilahan/listdataserver', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->json('data'))
+            ->firstWhere('id_pendataan', $log->id_pendataan);
+        $this->assertSame([2.34, 0.75, 0.439], [(float) $sistem['organik_kg'], (float) $sistem['anorganik_kg'], (float) $sistem['residu_kg']]);
+
+        foreach ([[$pt, self::URL], [$dpl, self::URL], [$dpl, route('pendataanpemilahan.export.mahasiswa', ['email' => 'mhsA1@uji.test'])]] as [$user, $url]) {
+            $this->assertSame([2.34, 0.75, 0.439], $this->beratExport($user, $url.'?bulan=2026-11'), $user->role.' '.$url);
+        }
+    }
+
+    private function beratExport(User $user, string $url): array
+    {
+        $ws = $this->xlsxFromResponse($this->actingAs($user)->get($url), '/filename="?pendataan_pemilahan_.+\.xlsx/');
+        $rows = $this->dataRows($ws);
+        $this->assertCount(1, $rows);
+
+        return array_map(fn ($kolom) => (float) $rows[0][array_search($kolom, $this->headerRow($ws), true)],
+            ['Organik (kg)', 'Anorganik (kg)', 'Residu (kg)']);
+    }
+
     public function test_bulan_opsional_dan_divalidasi(): void
     {
         $pt = $this->user('pt', $this->d['ptA']->npsn);

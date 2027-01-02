@@ -102,7 +102,7 @@ class LokasiProgramTest extends TestCase
             '-0.1' => 'Koefisien tidak boleh negatif.',
             '-5' => 'Koefisien tidak boleh negatif.',
             'abc' => 'Koefisien harus berupa angka.',
-            '0,5' => 'Koefisien harus berupa angka.',
+            '1.000,5' => 'Koefisien harus berupa angka.',
             '1.23456' => 'Maksimal 4 angka di belakang koma.',
             '10000' => 'Koefisien maksimal 9999.9999.',
         ];
@@ -149,6 +149,21 @@ class LokasiProgramTest extends TestCase
         $this->put('lokasiprogram/insert', ['nama_lokasi' => 'Kota Liar', 'koefisien_timbulan_sampah' => '1'])->assertRedirect(route('login'));
         $this->assertDatabaseMissing('lokasi_program', ['nama_lokasi' => 'Kota Liar']);
         $this->assertSame(0.5, $lokasi->fresh()->koefisien_timbulan_sampah);
+    }
+
+    public function test_koefisien_accepts_comma(): void
+    {
+        $this->loginAs('admin');
+
+        $this->put('lokasiprogram/insert', ['nama_lokasi' => 'Kota Koma', 'koefisien_timbulan_sampah' => '0,4'])->assertJson(['success' => true]);
+        $lokasi = LokasiProgram::where('nama_lokasi', 'Kota Koma')->sole();
+        $this->assertSame(0.4, $lokasi->koefisien_timbulan_sampah);
+
+        $this->put('lokasiprogram/update', ['id' => $lokasi->id, 'nama_lokasi' => 'Kota Koma', 'koefisien_timbulan_sampah' => '0,6543'])->assertJson(['success' => true]);
+        $this->assertSame(0.6543, $lokasi->fresh()->koefisien_timbulan_sampah);
+
+        $this->assertInputDesimal($this->get('lokasiprogram/edit/'.$lokasi->id), 'koefisien_timbulan_sampah', '0.6543');
+        $this->assertInputDesimal($this->get('lokasiprogram/tambah'), 'koefisien_timbulan_sampah');
     }
 
     public function test_koefisien_point_four_is_cast_to_float_without_trailing_zeros(): void
